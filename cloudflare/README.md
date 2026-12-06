@@ -1,85 +1,114 @@
-# Cloudflare multiplayer deployment
+# Cloudflare Workers multiplayer
 
-GitHub Pages continues to publish the original index.html only. Cloudflare builds
-a separate landing page and multiplayer.html from that file, without altering it.
-The build deliberately fails if a game integration hook changes.
+GitHub Pages publishes only the original `index.html` and runs the static
+singleplayer game. The existing `skyscrapergameweb` Worker serves both modes.
+`node cloudflare/build.mjs` generates exactly two HTML assets in
+`cloudflare/dist/` from the original game. The build checks that each
+integration point still matches. Update those points if the original changes.
 
-## Recommended: Workers project with static assets (one deployment)
+The Worker handles `/api/*`. Matching static files are served directly.
+The `ASSETS` binding serves other asset lookups. The read-only game API uses
+`DB` to find puzzles, then `ROOMS` keeps each room's puzzle, canonical answer,
+and results in a SQLite Durable Object. Its first deployment applies the
+`v1` SQLite class migration. Only clues and givens are revealed to browsers.
 
-1. In Workers & Pages, create a D1 database named skyscraper-puzzles.
-2. Copy its database ID into the root wrangler.jsonc, replacing
-   REPLACE_WITH_D1_DATABASE_ID. Set name to the exact name of the existing
-   Cloudflare **Worker** project. The database ID is not a secret.
-3. In the repository-connected Worker's Settings > Builds, use root directory
-   / (repository root), build command node cloudflare/build.mjs, deploy command
-   npx wrangler deploy. Production branch main. Disable automatic non-production
-   builds until separate preview resources have been configured.
-4. Authenticate the CLI locally with npx wrangler login. From repo root run:
-       npx wrangler d1 migrations apply DB --remote
-   Then import puzzles (below).
-5. Deploy the branch manually for testing, or merge and let the Git integration
-   deploy. Open the Worker URL and select Play multiplayer. The first deployment
-   creates the SQLite-backed GameRoom Durable Object via the migration in config.
+## Workers Builds
 
-No paid plan is required for SQLite Durable Objects. The DB and ROOMS bindings
-are declared in wrangler.jsonc. Never upload the entire repository as assets.
+In Cloudflare, select **Workers & Pages → skyscrapergameweb → Settings → Build**.
+Use these settings for the repository connection.
 
-## Existing Cloudflare Pages project (alternative)
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | Repository root (`/`) |
+| Build command | `node cloudflare/build.mjs` |
+| Deploy command | `npx wrangler deploy` |
+| Branch control → Enable Preview Builds | Off while previews are deployed manually |
 
-If the existing project is a Pages project rather than a Worker, retain it:
-deploy the room Worker separately using the root config above (build assets first;
-use a distinct worker name), then configure the Pages Git build:
-- Framework preset: None
-- Root directory: repository root
-- Build command: node cloudflare/build-pages.mjs
-- Build output directory: cloudflare/dist
+Wrangler is pinned in the lockfile. The Wrangler custom build hook rejects
+non-`main` Workers Builds invocations as a second safeguard against legacy
+branch builds. Run a manual Preview for a feature branch. To adopt automatic
+Previews later, configure the branch settings to use `npx wrangler preview`
+with isolated bindings, then remove the guard. Use the existing Worker
+throughout. Verify the dashboard settings before merging the change to `main`.
 
-The build script stages the Pages Function and its shared API module.
-In Pages Settings > Bindings add D1 binding DB to skyscraper-puzzles, and Durable
-Object binding ROOMS to the separately deployed Worker / GameRoom. Configure
-production and preview separately. Redeploy after binding changes.
+## D1 setup and puzzle updates
 
-## Import puzzle bank
+Use Node.js 24 or later and run `npm ci` from the repository root. Authenticate
+with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
-In a local checkout of SkyscraperSolver, hydrate the curated JSON with Git LFS.
-Use a private curated bank if answer lookup matters. Public curated puzzles
-are already published with their solutions, so importing them is suitable only
-for casual fair-play games. The exporter checks canonical grids but trusts the
-source's uniqueness verification.
+Use `npx wrangler d1 list` to find the databases. On a new account, create
+missing databases with `npx wrangler d1 create skyscraper-puzzles` and
+`npx wrangler d1 create skyscraper-puzzles-preview`. Update the database IDs
+in `wrangler.jsonc` and keep the Preview ID in
+`cloudflare/wrangler.preview-d1.jsonc` in sync. The two IDs should differ.
 
-From the game repository root:
-    python3 cloudflare/import_puzzles.py ../SkyscraperSolver/puzzle_bank/curated/v1 --output cloudflare/private/puzzles.seed.sql --per-category 100
-    npx wrangler d1 execute DB --remote --file=cloudflare/private/puzzles.seed.sql
+Hydrate `puzzle_bank/curated/v1/size_*.json` in a SkyscraperSolver checkout.
+Run `git lfs pull` there if these are Git LFS pointers. Export up to 100
+puzzles per size and difficulty to the ignored private directory.
 
-Never commit private banks or generated seed files. Repeat imports are idempotent
-by puzzle ID. There is intentionally no public endpoint that serves solutions.
+```sh
+python3 cloudflare/import_puzzles.py ../SkyscraperSolver/puzzle_bank/curated/v1 \
+  --output cloudflare/private/puzzles.seed.sql --per-category 100
+```
 
-## Gameplay and limits
+Apply the schema and import first on Preview, then on production.
 
-Invite links, nicknames, max 24 participants, host-selected size/difficulty and
-Manual/Auto domains, three-second countdown, identical puzzle reveal, canonical
-solution comparison, server receive-time rankings, rejoining with sessionStorage,
-and repeated rounds. Active state (including results) is persisted in the
-room's SQLite Durable Object; D1 is only the puzzle bank. Rooms expire after
-24 hours in lobby/finished states and rounds after two hours. No global
-leaderboard/history or account system. A host must reconnect to control a room;
-host migration is not implemented. New players join only in the lobby.
+```sh
+npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.preview-d1.jsonc
+npx wrangler d1 execute DB --remote --config cloudflare/wrangler.preview-d1.jsonc \
+  --file=cloudflare/private/puzzles.seed.sql
+npx wrangler d1 migrations apply DB --remote
+npx wrangler d1 execute DB --remote --file=cloudflare/private/puzzles.seed.sql
+```
 
-Browser timers are estimates of server time; official elapsed time is measured
-on the server. No puzzle moves are sent to the server. Hibernating WebSockets,
-automatic heartbeat responses and alarms keep idle compute low. The free quota
-can still be exhausted by abuse; consider Cloudflare rate limits before making
-the URL widely public. Browser modifications or external solvers cannot be
-prevented by this architecture.
+Imports sample deterministically and skip existing stable IDs. Use a new
+`curated_version` for corrected or replaced records. To switch entirely to a
+private bank, import its verified unique puzzles into a separate D1 database
+with the same schema and set the binding to that database. The importer
+validates each canonical grid against its clues and givens and relies on the
+source bank's uniqueness verification. The initial public bank already
+publishes its answers, so it is suitable for casual play.
 
-## Local checks
+## Local testing and Preview
 
-    node --test tests/*.test.cjs
-    node cloudflare/build.mjs
-    npx wrangler d1 migrations apply DB --local
-    npx wrangler d1 execute DB --local --file=cloudflare/private/puzzles.seed.sql
-    npx wrangler dev
+```sh
+npm ci
+node --test tests/*.test.cjs
+npm run test:multiplayer
+node cloudflare/build.mjs
+npx wrangler d1 migrations apply DB --local
+npx wrangler d1 execute DB --local --file=cloudflare/private/puzzles.seed.sql
+npx wrangler dev
+```
 
-Use two separate browser contexts (e.g. normal and private windows) for a
-multiplayer smoke test: join, change domains, start, solve, observe both
-rankings, refresh, finish or end, and start again.
+The integration suite creates its own local D1 and Durable Object storage and
+removes them after testing. It uses system Chrome by default. Set `CHROME_BIN`
+to a Chromium executable if Chrome is installed at a different path. It
+runs protocol tests and independent desktop and mobile Playwright contexts.
+Use `node tests/screenshots.cjs` for the singleplayer layout regression checks.
+
+To deploy the local build to the existing Worker's isolated Preview, run
+`npx wrangler preview --name feat-cloudflare-multiplayer`. The Preview uses
+a separate D1 database and receives a separate Durable Object namespace.
+Use the URL Wrangler returns. Deploy production from `main` through Workers
+Builds after approval and after applying the production D1 migration.
+
+## Room behavior and free-tier usage
+
+The host needs to reconnect to regain room control after disconnecting. Rooms
+admit up to 24 players, and the online roster freezes when the countdown
+starts. A reload in the same tab usually recovers the player's board,
+credentials and official round start. If session storage is cleared, that
+player identity cannot be recovered. A lobby or finished room expires after
+24 hours, and an unfinished round closes after two hours.
+
+Socket upgrades and gameplay actions use Workers and Durable Object requests.
+Idle connections hibernate and heartbeat replies avoid waking the room.
+D1 uses indexed category probes on lobby entry and an indexed count/offset
+inside the selected category once per round. Results stay in the room.
+Static traffic bypasses Worker execution when an asset matches. Rate limits
+are per IP for API requests and per connection for gameplay messages.
+Distributed traffic can still consume account quotas. See the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+[D1 limits](https://developers.cloudflare.com/d1/platform/limits/), and
+[Durable Object limits](https://developers.cloudflare.com/durable-objects/platform/limits/).

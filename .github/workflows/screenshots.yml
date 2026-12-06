@@ -23,7 +23,7 @@ jobs:
         run: |
           command -v google-chrome
           google-chrome --version
-          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+          npm ci --no-audit --no-fund
       - name: Capture responsive screenshots
         run: node tests/screenshots.cjs
       - name: Upload screenshot previews

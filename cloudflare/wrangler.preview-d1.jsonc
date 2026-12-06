@@ -1,0 +1,10 @@
+{
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "skyscraper-puzzles-preview",
+      "database_id": "7b7bd6d1-8936-462c-ab75-8e0e9353aced",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

@@ -1,15 +1,77 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "skyscraper-game-web",
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "skyscrapergameweb",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-01",
-  "assets": {"directory":"./cloudflare/dist","binding":"ASSETS","run_worker_first":["/api/*"]},
-  "durable_objects": {"bindings":[{"name":"ROOMS","class_name":"GameRoom"}]},
-  "migrations": [{"tag":"v1","new_sqlite_classes":["GameRoom"]}],
-  "d1_databases": [{
-    "binding":"DB",
-    "database_name":"skyscraper-puzzles",
-    "database_id":"REPLACE_WITH_D1_DATABASE_ID",
-    "migrations_dir":"cloudflare/migrations"
-  }]
+  "assets": {
+    "directory": "./cloudflare/dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "GameRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "GameRoom"
+      ]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "skyscraper-puzzles",
+      "database_id": "f17df651-cc3a-4e9c-98f3-08ba5e1613f4",
+      "migrations_dir": "cloudflare/migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "MULTIPLAYER_LIMIT",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "skyscraper-puzzles-preview",
+        "database_id": "7b7bd6d1-8936-462c-ab75-8e0e9353aced"
+      }
+    ],
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "ROOMS",
+          "class_name": "GameRoom"
+        }
+      ]
+    },
+    "ratelimits": [
+      {
+        "name": "MULTIPLAYER_LIMIT",
+        "namespace_id": "1002",
+        "simple": {
+          "limit": 60,
+          "period": 60
+        }
+      }
+    ]
+  },
+  "build": {
+    "command": "node cloudflare/check-build-branch.mjs"
+  }
 }

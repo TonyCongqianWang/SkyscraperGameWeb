@@ -51,7 +51,11 @@ def main():
     rng = random.Random(args.seed)
     records = []
     for path in sorted(args.bank.glob("size_*.json")):
-        bank = json.loads(path.read_text(encoding="utf-8"))
+        with path.open(encoding="utf-8") as source:
+            if source.read(42).startswith("version https://git-lfs.github.com/spec/"):
+                parser.error(f"{path} is a Git LFS pointer. Hydrate the puzzle bank and retry.")
+            source.seek(0)
+            bank = json.load(source)
         n = bank["size"]
         if type(n) is not int or n not in range(4,10) or bank.get("schema_version") != 1:
             raise ValueError(f"Invalid bank: {path}")
@@ -59,7 +63,10 @@ def main():
         for level in LEVELS:
             pool = bank["difficulties"].get(level,[])
             for p in rng.sample(pool,min(len(pool),args.per_category)):
-                records.append(record(p,n,level,version))
+                try:
+                    records.append(record(p, n, level, version))
+                except (KeyError, TypeError, ValueError) as error:
+                    raise ValueError(f"{path}: {level}: {p.get('id', '(missing ID)')}: {error}") from error
     if not records:
         raise ValueError("No puzzles found; ensure Git LFS files are hydrated")
     if len({r[0] for r in records}) != len(records):

@@ -15,7 +15,7 @@ export function roomView(room, playerId, online, now) {
     serverNow:now, settings:room.settings,
     players:room.players.map(p=>({id:p.id,name:p.name,online:online.has(p.id)})),
     round:round ? {
-      id:round.id, revealAt:round.revealAt, startAt:round.startAt,
+      id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
       participants:round.participants, results,
       ...(room.phase === "running" || room.phase === "finished" ?
         {puzzle:publicPuzzle(round.puzzle)} : {})
