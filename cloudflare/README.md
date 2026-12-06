@@ -95,7 +95,16 @@ Builds after approval and after applying the production D1 migration.
 
 ## Room behavior and free-tier usage
 
-Players get an editable nickname when they open multiplayer. The host needs to reconnect to regain room control after disconnecting. Rooms
+Players get an editable nickname when they open multiplayer. Nicknames allow
+English letters, spaces, hyphens, and underscores. Leading and trailing spaces
+are trimmed.
+
+Domain assist filters available inputs and keeps dead-end detection on.
+Without domain assist, every height is available and the host can choose
+whether to require Undo for a repeated height in a row or column or a
+visibility mismatch on a completed sightline.
+
+The host needs to reconnect to regain room control after disconnecting. Rooms
 admit up to 24 players, and the online roster freezes when the countdown
 starts. A reload in the same tab usually recovers the player's board,
 credentials and official round start. If session storage is cleared, that

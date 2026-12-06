@@ -6,12 +6,17 @@ const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
 const JOIN_TIMEOUT = 15_000;
 const MAX_PLAYERS = 24;
-const defaultSettings = {size: 5, difficulty: "medium", autoDomains: false};
+const defaultSettings = {size: 5, difficulty: "medium", autoDomains: false, deadEndDetection: true};
 const validSettings = s => s && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
-  LEVELS.includes(s.difficulty) && typeof s.autoDomains === "boolean";
+  LEVELS.includes(s.difficulty) && typeof s.autoDomains === "boolean" &&
+  (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean");
 const validToken = t => typeof t === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(t);
-const nameFor = n => typeof n === "string" ? n.trim().slice(0, 24) : "";
+function nameFor(value) {
+  if (typeof value !== "string" || /[^A-Za-z _-]/.test(value)) return "";
+  const name = value.trim();
+  return name.length <= 24 ? name : "";
+}
 
 class RoomError extends Error {
   constructor(message, closeCode = 4003) {
@@ -154,12 +159,13 @@ export class GameRoom extends DurableObject {
   }
 
   async hello(ws, message) {
-    const name = nameFor(message.name);
-    if (!validToken(message.token) || !name) throw new RoomError("Invalid nickname or token");
+    if (!validToken(message.token)) throw new RoomError("Invalid nickname or token");
 
     const room = this.room ? structuredClone(this.room) : null;
     let player = room?.players.find(p => p.token === message.token);
     if (!player) {
+      const name = nameFor(message.name);
+      if (!name) throw new RoomError("Use letters, spaces, hyphens, or underscores in your nickname");
       player = {id: crypto.randomUUID(), name, token: message.token};
       if (!room) {
         if (message.create !== true) throw new RoomError("Room not found");
@@ -200,8 +206,8 @@ export class GameRoom extends DurableObject {
       case "start": {
         if (!host || room.phase !== "lobby") throw new RoomError("Only the host can configure a waiting room");
         if (!validSettings(message.settings)) throw new RoomError("Invalid round settings");
-        const {size, difficulty, autoDomains} = message.settings;
-        room.settings = {size, difficulty, autoDomains};
+        const {size, difficulty, autoDomains, deadEndDetection} = message.settings;
+        room.settings = {size, difficulty, autoDomains, deadEndDetection: autoDomains || deadEndDetection !== false};
         if (message.type === "start") await this.startRound(room, ws);
         break;
       }

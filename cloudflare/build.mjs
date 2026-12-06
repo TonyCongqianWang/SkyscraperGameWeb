@@ -33,9 +33,22 @@ patch(/function elapsedCentiseconds\(\)\s*\{[^}]*\}/g,
   "function elapsedCentiseconds(){return mpElapsed();}");
 patch("if(solved)freezeStatistics();", "if(solved)mpSubmit();");
 
+// The shared engine still renders and records moves. Multiplayer supplies
+// its own direct rule checks and only filters the input when assist is on.
+patch(/^function evaluateState\(\)\{.*\}$/gm, "function evaluateState(){return mpEvaluateState();}");
+patch(/^function diagnosticMessage\(\)\{.*\}$/gm, "function diagnosticMessage(){return mpDiagnosticMessage();}");
+patch('value>n||!isValid(r,c,value)', 'value>n||(autoDomains&&!isValid(r,c,value))');
+patch('e.disabled=selected<0||!!grid[r]?.[c]||((autoDomains||!pencilMode)&&!isValid(r,c,v));',
+  'e.disabled=isInfeasible||selected<0||!!grid[r]?.[c]||(autoDomains&&!isValid(r,c,v));');
+patch('btn.disabled=(autoDomains||!pencilMode)&&!isValid(r,c,v);',
+  'btn.disabled=autoDomains&&!isValid(r,c,v);');
+const undoRequired = "if(isInfeasible)return mpUndoRequired();";
+patch('if(isInfeasible)return setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue; its assignment will be marked invalid.");', undoRequired);
+patch('"Invalid assignment undone and excluded from its cell\'s domain."', '"Invalid move undone."');
+patch('if(isInfeasible)return setStatus("This state is infeasible ("+diagnosticMessage()+"). Undo the last move to continue.");', '');
 for (const name of ["setCell", "openPicker", "checkOne"]) {
   patch(new RegExp("function " + name + "\\([^)]*\\)\\s*\\{", "g"),
-    signature => signature + "if(!mpCanPlay())return;");
+    signature => signature + "if(!mpCanPlay())return;" + (name === "checkOne" ? "" : undoRequired));
 }
 for (const id of ["undo", "pencil", "domains"]) {
   patch('$("' + id + '").onclick=()=>{', signature =>
@@ -44,6 +57,7 @@ for (const id of ["undo", "pencil", "domains"]) {
 patch('const locked=!$("statistics").hidden;',
   'const locked=!$("statistics").hidden||!mpCanPlay();');
 patch('id==="show-solution"&&!solutionKnown', 'id==="show-solution"||id==="domains"');
+patch('id==="pencil"&&autoDomains);', 'id==="pencil"&&(autoDomains||isInfeasible));');
 patch("updateAvailability();beginStartup();", () => client + "\nmpStartup();");
 
 const landing = replaceOnce(original, body,

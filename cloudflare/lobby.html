@@ -6,7 +6,7 @@
   <div id="mp-join">
     <label for="mp-name">Nickname</label>
     <div class="mp-field">
-      <input id="mp-name" maxlength="24" autocomplete="nickname">
+      <input id="mp-name" maxlength="24" autocomplete="nickname" spellcheck="false">
       <button id="mp-reroll" class="primary mp-secondary" type="button" aria-label="Generate another nickname">Shuffle</button>
     </div>
     <label for="mp-code">Room code</label>
@@ -37,6 +37,12 @@
           <span id="mp-assist-label">Domain assist</span>
           <button id="mp-auto" type="button" role="switch" aria-checked="false" aria-labelledby="mp-assist-label" disabled>
             <span id="mp-assist-value" aria-hidden="true">Off</span><span class="mp-switch-track" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="mp-assist">
+          <span id="mp-dead-ends-label">Dead-end detection</span>
+          <button id="mp-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="mp-dead-ends-label" disabled>
+            <span id="mp-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span>
           </button>
         </div>
         <button id="mp-start" class="primary" type="button" hidden>Start round</button>

@@ -15,7 +15,7 @@ const wrangler = join(root, "node_modules/wrangler/bin/wrangler.js");
 const canonical = "1234234134124123";
 const puzzle = {size: 4, difficulty: "easy", clues: "4321122243211222", givens: "0034234100124103"};
 const solution = [...canonical].map(Number);
-const settings = {size: 4, difficulty: "easy", autoDomains: true};
+const settings = {size: 4, difficulty: "easy", autoDomains: true, deadEndDetection: false};
 const code = () => randomBytes(6).toString("hex");
 
 async function waitFor(read, description, timeout = 8000) {
@@ -119,8 +119,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(guestLobby.host, hostLobby.you);
     assert.deepEqual(guestLobby.players.map(p => p.name), ["Host", "Guest"]);
 
-    const other = await login(code(), "Other", true);
-    assert.equal((await other.read(phase("lobby"))).players.length, 1);
+    const invalidName = await login(code(), "Bad_Name2!", true);
+    assert.ok(await invalidName.read(failed("Use letters")));
+    const other = await login(code(), "  Other_Name-Here  ", true);
+    assert.deepEqual((await other.read(phase("lobby"))).players.map(p => p.name), ["Other_Name-Here"]);
     const collision = await login(room, "Collision", true);
     assert.ok(await collision.read(failed("already exists")));
     await assert.rejects(client(worker.url, room, "Foreign", false, randomUUID(), "https://example.com"), /403/);
@@ -141,6 +143,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     host.send({type: "start", settings});
     const countdown = await rejoined.read(phase("countdown"));
     assert.equal(countdown.settings.autoDomains, true);
+    assert.equal(countdown.settings.deadEndDetection, true);
     assert.equal(countdown.round.puzzle, undefined);
     assert.equal(countdown.round.startAt, null);
     assert.equal(countdown.round.participants.length, 2);
@@ -194,6 +197,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     restored.send({type: "start", settings: {...settings, autoDomains: false}});
     const second = await restored.read(m => phase("running")(m) && m.round.id !== roundId);
     assert.equal(second.settings.autoDomains, false);
+    assert.equal(second.settings.deadEndDetection, false);
     assert.equal(second.round.participants.length, 2);
     assert.equal(second.round.results.length, 0);
     restoredGuest.send({type: "submit", roundId, grid: solution});
@@ -216,9 +220,15 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.match(generated, /^[A-Z][a-z]+ the [A-Z][a-z]+$/);
     await alice.getByRole("button", {name: "Generate another nickname"}).click();
     assert.notEqual(await alice.locator("#mp-name").inputValue(), generated);
-    await alice.locator("#mp-name").fill("Alice");
+    const nickname = alice.locator("#mp-name");
+    await nickname.click();
+    assert.equal(await nickname.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)),
+      await nickname.inputValue());
+    await alice.keyboard.insertText("  Alice!2é  ");
+    assert.equal(await nickname.inputValue(), "  Alice  ");
     await alice.locator("#mp-create").click();
     await alice.locator("#mp-room-code").waitFor();
+    assert.equal(await alice.evaluate(() => mpState.players[0].name), "Alice");
     await bob.goto(alice.url());
     await bob.locator("#mp-name").fill("");
     await bob.locator("#mp-connect").click();
@@ -263,6 +273,38 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     }
 
     const squares = page => page.locator("#board .cell");
+    // A partial sightline stays playable. A completed sightline is compared directly.
+    const visibility = await alice.evaluate(() => {
+      const currentGrid = grid, currentClues = clues, currentDiagnostics = diagnostics;
+      try {
+        grid = Array.from({length: n}, () => Array(n).fill(0));
+        clues = Array(4*n).fill(0);
+        clues[2*n] = 2;
+        grid[0][0] = 4;
+        const partial = evaluateState();
+        grid[0] = [4,1,2,3];
+        return {partial, complete: evaluateState(), reason: mpDiagnosticMessage()};
+      } finally {
+        grid = currentGrid;clues = currentClues;diagnostics = currentDiagnostics;
+      }
+    });
+    assert.deepEqual(visibility, {partial: false, complete: true, reason: "visibility clue mismatch"});
+
+    await squares(bob).nth(0).dblclick();
+    const wrongHeight = bob.locator("#picker-pad button").getByText("3", {exact: true});
+    assert.equal(await wrongHeight.isEnabled(), true);
+    await wrongHeight.tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 3/);
+    await bob.locator("#status").filter({hasText: /repeated height.*Undo/}).waitFor();
+    await bob.reload();
+    await bob.locator("#status").filter({hasText: /repeated height.*Undo/}).waitFor();
+    await squares(bob).nth(1).click();
+    assert.equal(await bob.locator("#pad button").getByText("1", {exact: true}).isEnabled(), false);
+    await bob.keyboard.press("2");
+    assert.match(await squares(bob).nth(1).getAttribute("aria-label"), /empty/);
+    await bob.locator("#undo").tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+
     await alice.locator("#pencil").click();
     await squares(alice).nth(0).click();
     await alice.keyboard.press("1");
@@ -300,15 +342,35 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       (await bob.locator("#mp-results tr").allTextContents()).map(row =>
         row.replace(bobName + " (you)", bobName).replace("Alice", "Alice (you)")));
     await alice.locator("#mp-next").click();
+    const detection = alice.getByRole("switch", {name: "Dead-end detection"});
     const assist = alice.getByRole("switch", {name: "Domain assist"});
+    await detection.click();
+    await bob.getByRole("switch", {name: "Dead-end detection", checked: false}).waitFor();
+    await alice.locator("#mp-start").click();
+    await alice.locator("#mp-game").waitFor();
+    await bob.locator("#mp-game").waitFor();
+    await squares(alice).nth(0).click();
+    await alice.locator("#pad button").getByText("3", {exact: true}).click();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 3/);
+    await squares(alice).nth(1).click();
+    await alice.keyboard.press("2");
+    assert.match(await squares(alice).nth(1).getAttribute("aria-label"), /value 2/);
+
+    await alice.locator("#mp-end").click();
+    await alice.locator("#mp-next").click();
     await alice.locator("#mp-auto:enabled").waitFor();
     await assist.press("Space");
     assert.equal(await assist.getAttribute("aria-checked"), "true");
+    assert.equal(await detection.getAttribute("aria-checked"), "true");
+    assert.equal(await detection.isEnabled(), false);
     await bob.getByRole("switch", {name: "Domain assist", checked: true}).waitFor();
+    await bob.getByRole("switch", {name: "Dead-end detection", checked: true}).waitFor();
     await alice.locator("#mp-start").click();
     await bob.locator("#mp-game").waitFor();
     assert.equal(await bob.locator("#domains").innerText(), "Domains: Auto");
     assert.equal(await bob.locator("#pencil").isEnabled(), false);
+    await squares(bob).nth(0).dblclick();
+    assert.equal(await bob.locator("#picker-pad button").getByText("3", {exact: true}).isEnabled(), false);
     assert.deepEqual(errors, []);
   });
 
