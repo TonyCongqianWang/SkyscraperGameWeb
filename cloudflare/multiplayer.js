@@ -75,11 +75,15 @@ function mpUpdateNumberButton(button,value){
  }
 }
 
+const mpPencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
+
 function mpRefreshInput(){
  for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
   mpUpdateNumberButton(button,Number(button.textContent));
  }
- $("undo").disabled=!!mpCooldown||!mpCanPlay()||!$("statistics").hidden;
+ const locked=!mpCanPlay()||!$("statistics").hidden;
+ $("undo").disabled=locked||!!mpCooldown;
+ $("pencil").disabled=locked||mpPencilLocked();
 }
 
 function mpClearCooldown(){
@@ -149,7 +153,7 @@ function mpRestore(){
   const manual=map(b.manual),invalid=map(b.invalid);
   grid=b.grid;manualCandidates=manual;invalidCandidates=invalid;history=restoredHistory;moves=b.moves;
   lastMove=b.lastMove;selected=b.selected;stats.undos=b.undos;stats.deadEnds=b.deadEnds;
-  pencilMode=mpAssistMode==="off"&&!!b.pencilMode;isInfeasible=evaluateState();
+  pencilMode=!autoDomains&&!!b.pencilMode;isInfeasible=evaluateState();
  }catch{}
 }
 function mpApply(s){

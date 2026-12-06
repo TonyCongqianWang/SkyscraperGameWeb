@@ -375,8 +375,19 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await alice.locator("#mp-start").click();
     await bob.locator("#mp-game").waitFor();
     await alice.locator("#mp-game").waitFor();
-    assert.equal(await bob.locator("#pencil").isVisible(), false);
+    const lightPencil = bob.locator("#pencil");
+    assert.equal(await lightPencil.isEnabled(), true);
     assert.equal(await bob.locator(".domain-digit").first().innerText(), "");
+    await lightPencil.tap();
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker-pad button").getByText("3", {exact: true}).tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty pencil marks 3/);
+    assert.equal(await bob.evaluate(() => mpCooldown), null);
+    await bob.reload();
+    await bob.locator("#mp-game").waitFor();
+    assert.equal(await lightPencil.getAttribute("aria-pressed"), "true");
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty pencil marks 3/);
+    await lightPencil.tap();
     await squares(bob).nth(0).dblclick();
     const wrong = bob.locator("#picker-pad button").getByText("3", {exact: true});
     const right = bob.locator("#picker-pad button").getByText("1", {exact: true});
@@ -384,6 +395,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await wrong.tap();
     assert.equal(await wrong.evaluate(button => getComputedStyle(button).animationName), "mp-refill");
     assert.equal(await right.isEnabled(), false);
+    assert.equal(await lightPencil.isEnabled(), false);
     const until = await bob.evaluate(() => mpCooldown.until);
     await bob.keyboard.press("1");
     assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
@@ -391,6 +403,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await bob.locator("#picker").isVisible(), true);
     await bob.locator("#picker-pad button:enabled").first().waitFor();
     assert.equal(await right.isEnabled(), true);
+    assert.equal(await lightPencil.isEnabled(), true);
     await right.tap();
     assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 1/);
 

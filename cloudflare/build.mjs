@@ -73,9 +73,9 @@ for (const id of ["undo", "pencil", "domains"]) {
 patch('const locked=!$("statistics").hidden;',
   'const locked=!$("statistics").hidden||!mpCanPlay();');
 patch('id==="show-solution"&&!solutionKnown', 'id==="show-solution"||id==="domains"');
-patch('id==="pencil"&&autoDomains);', 'id==="pencil"&&(mpAssistMode!=="off"||isInfeasible))||(id==="undo"&&!!mpCooldown);');
+patch('id==="pencil"&&autoDomains);', 'id==="pencil"&&mpPencilLocked())||(id==="undo"&&!!mpCooldown);');
 patch('$("pencil").setAttribute("aria-pressed",String(pencilMode));',
-  '$("pencil").hidden=mpAssistMode!=="off";$("pencil").setAttribute("aria-pressed",String(pencilMode));');
+  '$("pencil").hidden=autoDomains;$("pencil").setAttribute("aria-pressed",String(pencilMode));');
 patch("updateAvailability();beginStartup();", () => client + "\nmpStartup();");
 
 const landing = replaceOnce(original, body,

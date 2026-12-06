@@ -100,8 +100,9 @@ English letters, spaces, hyphens, and underscores. Leading and trailing spaces
 are trimmed.
 
 Full domain assist displays candidates and filters the number controls. Light
-hides candidates and freezes number input for one second after an invalid
-candidate is attempted. Both require dead-end detection. With assist off,
+hides automatic candidates and supports manual pencil notes. An invalid Pen
+entry in Light freezes number input for one second. Both modes require dead-end
+detection. With assist off,
 players can overwrite non-given heights in Pen mode and the host can choose
 whether to require Undo for a repeated height in a row or column or a visibility
 mismatch on a completed sightline.
