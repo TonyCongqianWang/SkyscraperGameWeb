@@ -142,7 +142,10 @@
 .mp-table .mp-player-role { display:block; text-align:left; color:#66523a; font-size:11px }
 .mp-player-status { color:#66523a }
 .mp-player-status.online, .mp-player-status.finished { color:#255c38 }
-.mp-ranking td:nth-child(3) { white-space:nowrap }
+.mp-ranking :is(th,td) { padding-inline:7px }
+.mp-ranking :is(th,td):not(:nth-child(2)) { overflow-wrap:normal }
+.mp-ranking :is(th,td):is(:first-child,:nth-child(3)) { white-space:nowrap }
+.mp-ranking :is(th,td):nth-child(3) { text-align:right }
 .mp-ranking-head { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:6px 12px; margin-bottom:8px }
 .mp-ranking-head h2 { font-size:18px }
 .mp-ranking-head p { margin:0 }
