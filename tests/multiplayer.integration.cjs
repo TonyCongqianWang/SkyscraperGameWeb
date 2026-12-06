@@ -340,7 +340,9 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await squares(bob).nth(i).dblclick();
       await bob.locator("#picker-pad button").getByText(canonical[i], {exact: true}).tap();
     }
-    await alice.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*Finished")}).waitFor();
+    for (const page of [alice, bob]) {
+      await page.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*Finished")}).waitFor();
+    }
     assert.deepEqual(await alice.locator("#mp-results tr").allTextContents(),
       (await bob.locator("#mp-results tr").allTextContents()).map(row =>
         row.replace(bobName + " (you)", bobName).replace("Alice", "Alice (you)")));
