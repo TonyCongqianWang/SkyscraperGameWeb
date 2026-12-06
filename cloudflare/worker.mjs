@@ -1,6 +1,6 @@
 import {DurableObject} from "cloudflare:workers";
 import {handleApi, LEVELS, json} from "./api.mjs";
-import {matchesSolution, roomView, validHintLimit, consumeHint} from "./validation.mjs";
+import {matchesSolution, roomView, validHintLimit, consumeHint, hintView} from "./validation.mjs";
 
 const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
@@ -193,7 +193,10 @@ export class GameRoom extends DurableObject {
       }
     }
     ws.serializeAttachment({playerId: player.id});
-    this.broadcast();
+    // A joining/reconnecting player can recover its last committed receipt.
+    // Other sockets receive the ordinary state, without hint results.
+    send(ws, roomView(this.room, player.id, this.online(), Date.now(), true));
+    this.broadcast(ws);
   }
 
   async action(ws, message, playerId, receivedAt) {
@@ -231,7 +234,7 @@ export class GameRoom extends DurableObject {
         (round.hints ??= {})[playerId] = next;
         await this.save(room);
         // Only the requesting player receives the result and updated allowance.
-        send(ws, roomView(room, playerId, this.online(), Date.now()));
+        send(ws, {type: "hint", roundId: round.id, hints: hintView(round, playerId, room.settings, true)});
         return;
       }
       case "submit": {

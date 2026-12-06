@@ -152,7 +152,7 @@ function mpRequestHint(kind){
  const index=selected,value=grid[Math.floor(index/n)][index%n];
  closePicker();
  mpHintPending=true;
- if(!mpSend({type:"hint",roundId:mpRoundId,kind,index,value}))mpHintPending=false;
+ if(!mpSend({type:"hint",roundId:mpRoundId,kind,index,...(kind==="check"?{value}:{})}))mpHintPending=false;
  render();
 }
 function mpApplyHint(hint){
@@ -391,6 +391,11 @@ function mpOpen(create=false){
    mpConnected=true;mpCreate=false;mpAttempts=0;mpPut(mpKey(),JSON.stringify({token:mpToken,name:mpName,generated:mpName===mpGeneratedName}));
    const u=new URL(location.href);u.searchParams.set("room",mpRoom);window.history.replaceState(null,"",u);
    mpOnState(m);
+  }else if(m.type==="hint"){
+   if(m.roundId!==mpRoundId||!mpState?.round||!m.hints)return;
+   mpState.round.hints={reveal:m.hints.reveal,check:m.hints.check};
+   mpApplyHint(m.hints.last);
+   if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
   }else if(m.type==="error"||m.type==="submission"){
    mpPending=false;mpHintPending=false;mpRejected=m.type==="submission";mpStatus(m.error||"Request rejected");
    if(!$("mp-game").hidden){render();setStatus(m.error||"Submission rejected");}

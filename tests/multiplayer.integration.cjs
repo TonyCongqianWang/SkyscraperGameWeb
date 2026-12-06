@@ -172,29 +172,31 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.deepEqual(active.round.puzzle, guestActive.round.puzzle);
     assert.deepEqual(active.round.puzzle, {...puzzle, clues: [...puzzle.clues].map(Number), givens: [...puzzle.givens].map(Number)});
 
-    assert.deepEqual(active.round.hints, {reveal: 1, check: 2, last: null});
+    assert.deepEqual(active.round.hints, {reveal: 1, check: 2});
     const guestMark = rejoined.mark();
     mark = host.mark();
     host.send({type: "hint", roundId, kind: "check", index: 0, value: 2});
-    const checked = await host.read(m => m.round?.hints?.last?.seq === 1, mark);
-    assert.deepEqual(checked.round.hints, {reveal: 1, check: 1,
+    const checked = await host.read(m => m.type === "hint" && m.hints?.last?.seq === 1, mark);
+    assert.deepEqual(Object.keys(checked).sort(), ["hints", "roundId", "type"]);
+    assert.deepEqual(checked.hints, {reveal: 1, check: 1,
       last: {seq: 1, kind: "check", index: 0, value: 2, correct: false}});
     host.send({type: "hint", roundId, kind: "reveal", index: 2}); // given
     assert.ok(await host.read(failed("Invalid hint"), mark));
     host.send({type: "hint", roundId, kind: "reveal", index: 1});
-    const revealed = await host.read(m => m.round?.hints?.last?.seq === 2, mark);
-    assert.deepEqual(revealed.round.hints, {reveal: 0, check: 1,
+    const revealed = await host.read(m => m.type === "hint" && m.hints?.last?.seq === 2, mark);
+    assert.deepEqual(revealed.hints, {reveal: 0, check: 1,
       last: {seq: 2, kind: "reveal", index: 1, value: 2}});
     mark = host.mark();
     host.send({type: "hint", roundId, kind: "reveal", index: 0});
     assert.ok(await host.read(failed("no uses remaining"), mark));
-    assert.ok(rejoined.messages.slice(guestMark).every(m => !m.round?.hints?.last));
+    assert.ok(rejoined.messages.slice(guestMark).every(m => m.type !== "hint" && !m.round?.hints?.last));
     host.send({type: "submit", roundId, grid: solution.toReversed()});
     assert.ok(await host.read(m => m.type === "submission" && m.accepted === false));
     host.send({type: "submit", roundId, grid: solution, elapsedMs: -5000});
     const [first, guestFirst] = await Promise.all([host.read(resultCount(1)), rejoined.read(resultCount(1))]);
     assert.deepEqual(first.round.results, guestFirst.round.results);
-    assert.deepEqual(guestFirst.round.hints, {reveal: 1, check: 2, last: null});
+    assert.deepEqual(guestFirst.round.hints, {reveal: 1, check: 2});
+    assert.deepEqual(first.round.hints, {reveal: 0, check: 1});
     assert.equal(first.round.results[0].elapsedMs, first.round.results[0].finishedAt - active.round.startAt);
     assert.ok(first.round.results[0].elapsedMs >= 0);
     mark = host.mark();
@@ -215,7 +217,8 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const restored = await login(room, "Host", false, host.token);
     const restoredGuest = await login(room, "Guest", false, guest.token);
     const restoredRound = (await restored.read(phase("finished"))).round;
-    assert.deepEqual(restoredRound, finished.round);
+    assert.deepEqual(restoredRound.hints, revealed.hints);
+    assert.deepEqual({...restoredRound, hints: {reveal: 0, check: 1}}, finished.round);
     restored.socket.send("ping");
     assert.ok(await restored.read(m => m === "pong"));
     mark = restored.mark();
@@ -228,7 +231,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(second.settings.deadEndDetection, true);
     assert.equal(second.round.participants.length, 2);
     assert.equal(second.round.results.length, 0);
-    assert.deepEqual(second.round.hints, {reveal: 0, check: 0, last: null});
+    assert.deepEqual(second.round.hints, {reveal: 0, check: 0});
     restoredGuest.send({type: "submit", roundId, grid: solution});
     assert.ok(await restoredGuest.read(failed("Not a participant")));
   });

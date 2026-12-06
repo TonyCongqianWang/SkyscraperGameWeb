@@ -7,7 +7,7 @@ export function publicPuzzle(puzzle) {
   return {size:puzzle.size,difficulty:puzzle.difficulty,
     clues:[...puzzle.clues].map(Number),givens:[...puzzle.givens].map(Number)};
 }
-export function roomView(room, playerId, online, now) {
+export function roomView(room, playerId, online, now, includeReceipt = false) {
   const round = room.round;
   const results = round ? [...round.results].sort((a,b)=>a.finishedAt-b.finishedAt) : [];
   return {
@@ -17,7 +17,7 @@ export function roomView(room, playerId, online, now) {
     round:round ? {
       id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
       participants:round.participants, results,
-      hints:playerHints(round, playerId, room.settings),
+      hints:hintView(round, playerId, room.settings, includeReceipt),
       ...(room.phase === "running" || room.phase === "finished" ?
         {puzzle:publicPuzzle(round.puzzle)} : {})
     } : null
@@ -29,6 +29,12 @@ export function playerHints(round, playerId, settings) {
   return round.hints?.[playerId] ?? {
     reveal: settings.reveals ?? 0, check: settings.checks ?? 0, last: null
   };
+}
+
+// Ordinary room snapshots contain only the requesting player's remaining quotas.
+export function hintView(round, playerId, settings, includeReceipt = false) {
+  const {reveal, check, last} = playerHints(round, playerId, settings);
+  return {reveal, check, ...(includeReceipt && last ? {last} : {})};
 }
 
 // Pure transition: a check returns only correctness, never the canonical height.

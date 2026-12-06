@@ -60,8 +60,10 @@ test("hint limits, private receipts, and independent player budgets",async()=>{
  assert.equal(round.hints.a.reveal,0);
  assert.equal(use("a","reveal",3),null);
  const viewA=roomView(room,"a",new Set(),0),viewB=roomView(room,"b",new Set(),0);
- assert.deepEqual(viewA.round.hints,round.hints.a);
- assert.deepEqual(viewB.round.hints,{reveal:1,check:2,last:null});
+ assert.deepEqual(viewA.round.hints,{reveal:0,check:0});
+ assert.deepEqual(viewB.round.hints,{reveal:1,check:2});
+ assert.deepEqual(roomView(room,"a",new Set(),0,true).round.hints,round.hints.a);
+ assert.deepEqual(roomView(room,"b",new Set(),0,true).round.hints,{reveal:1,check:2});
  assert.equal(viewA.round.puzzle.solution,undefined);
  assert.equal(consumeHint(round,"b",{}, {kind:"reveal",index:1}),null);
 });
