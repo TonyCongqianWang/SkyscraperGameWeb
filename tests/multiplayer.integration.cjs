@@ -301,6 +301,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
         row.replace(bobName + " (you)", bobName).replace("Alice", "Alice (you)")));
     await alice.locator("#mp-next").click();
     const assist = alice.getByRole("switch", {name: "Domain assist"});
+    await alice.locator("#mp-auto:enabled").waitFor();
     await assist.press("Space");
     assert.equal(await assist.getAttribute("aria-checked"), "true");
     await bob.getByRole("switch", {name: "Domain assist", checked: true}).waitFor();
