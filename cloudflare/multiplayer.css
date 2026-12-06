@@ -182,3 +182,24 @@
   #mp-game[hidden] ~ .mp-sidebar .mp-room-body { grid-template-columns:1fr }
   .mp-table th, .mp-table td { padding:7px 8px }
 }
+
+/* Keep both hints together, in row two with the pen/pencil toggle and
+   alongside Undo in row one when automatic domains hide that toggle. */
+#mp-game .actions {
+  display:grid;grid-template-columns:repeat(3,max-content);gap:6px;justify-content:center;
+}
+#mp-game .actions #undo {grid-column:1;grid-row:1}
+#mp-game .actions #pencil {grid-column:2;grid-row:1}
+#mp-game .actions #stats-toggle {grid-column:3;grid-row:1;justify-self:stretch}
+#mp-game .mp-hint-actions {display:flex;gap:6px;justify-content:center;grid-column:1/-1;grid-row:2}
+#mp-game .actions:has(#pencil[hidden]) .mp-hint-actions {grid-column:2/4;grid-row:1}
+#mp-game .actions:has(#pencil[hidden]) #stats-toggle {grid-column:1/-1;grid-row:2;justify-self:center}
+#mp-game .actions .mp-hint-actions button:disabled {
+  opacity:1;background:#e8e2d7;border-color:#c8c0b3;color:#777;cursor:not-allowed;
+}
+#mp-game .cell.mp-wrong {background:#ffe0dc!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:#9e211c}
+.mp-hint-setting {display:grid;gap:4px;min-width:0}
+.mp-hint-field {display:grid;grid-template-columns:minmax(0,1fr) 4em;gap:8px;align-items:center}
+.mp-hint-field input[type=range] {padding:0;margin:0;height:26px;accent-color:#99651e}
+.mp-hint-field input[type=text] {min-width:0;padding:5px;text-align:center;background:#fffaf0;border-color:#c9ac7d;font-variant-numeric:tabular-nums}
+.mp-hint-note {font-size:11px}

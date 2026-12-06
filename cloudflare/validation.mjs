@@ -17,8 +17,32 @@ export function roomView(room, playerId, online, now) {
     round:round ? {
       id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
       participants:round.participants, results,
+      hints:playerHints(round, playerId, room.settings),
       ...(room.phase === "running" || room.phase === "finished" ?
         {puzzle:publicPuzzle(round.puzzle)} : {})
     } : null
   };
+}
+
+export const validHintLimit = value => Number.isInteger(value) && value >= 0 && value <= 999;
+export function playerHints(round, playerId, settings) {
+  return round.hints?.[playerId] ?? {
+    reveal: settings.reveals ?? 0, check: settings.checks ?? 0, last: null
+  };
+}
+
+// Pure transition: a check returns only correctness, never the canonical height.
+export function consumeHint(round, playerId, settings, message) {
+  const {kind, index, value} = message;
+  const puzzle = round.puzzle;
+  if (!["reveal", "check"].includes(kind) || !Number.isInteger(index) ||
+      index < 0 || index >= puzzle.size ** 2 || Number(puzzle.givens[index])) return null;
+  if (kind === "check" && (!Number.isInteger(value) || value < 1 || value > puzzle.size)) return null;
+  const current = playerHints(round, playerId, settings);
+  if (!validHintLimit(current[kind]) || current[kind] === 0) return null;
+  const answer = Number(puzzle.solution[index]);
+  if (!Number.isInteger(answer) || answer < 1 || answer > puzzle.size) return null;
+  const last = {seq: (current.last?.seq ?? 0) + 1, kind, index,
+    ...(kind === "reveal" ? {value: answer} : {value, correct: value === answer})};
+  return {...current, [kind]: current[kind] - 1, last};
 }
