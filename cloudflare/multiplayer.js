@@ -140,6 +140,13 @@ function mpHintAvailable(kind){
   selected>=0&&grid[r]?.[c]!==undefined&&!initial[r][c]&&
   (kind!=="check"||!!grid[r][c])&&(mpState.round.hints?.[kind]??0)>0;
 }
+// The server already supplies initial allowances and remaining uses.
+ // Derive usage instead of maintaining a second client-side counter.
+function mpHintUses(kind){
+ const remaining=mpState?.round?.hints?.[kind];
+ const allowed=mpState?.settings?.[kind==="reveal"?"reveals":"checks"]??0;
+ return remaining===undefined?0:Math.max(0,allowed-remaining);
+}
 function mpRenderHints(){
  for(const kind of ["reveal","check"]){
   const button=$("mp-"+kind);
@@ -189,21 +196,21 @@ function mpHintLimit(value){return Math.min(999,Math.max(0,Number(value)||0));}
 function mpRenderHintSetting(kind,value,editable){
  const field=$("mp-"+kind),slider=$("mp-"+kind+"-range");
  field.value=String(value);field.disabled=slider.disabled=!editable;
- slider.value=String(Math.max(1,Math.min(15,value)));
+ slider.value=String(Math.max(0,Math.min(15,value)));
 }
 function mpSetupHintSettings(){
  for(const kind of ["reveals","checks"]){
   const field=$("mp-"+kind),slider=$("mp-"+kind+"-range");
   field.oninput=()=>{
    field.value=field.value.replace(/[^0-9]/g,"").slice(0,3);
-   slider.value=String(Math.max(1,Math.min(15,mpHintLimit(field.value))));
+   slider.value=String(Math.max(0,Math.min(15,mpHintLimit(field.value))));
    if(mpCanConfigure())mpDraft=mpSettings();
   };
   field.onchange=()=>{field.value=String(mpHintLimit(field.value));mpSettingsChanged(true);};
   field.onblur=()=>{if(!field.value)field.value="0";};
   slider.oninput=()=>{field.value=slider.value;mpSettingsChanged(false);};
   slider.onchange=()=>{field.value=slider.value;mpSettingsChanged(true);};
-  // Clicking the left endpoint when the textbox is 0 must still select 1.
+  // Clicking the right endpoint when the textbox exceeds 15 selects 15.
   slider.onpointerup=()=>{if(Number(field.value)!==Number(slider.value)){field.value=slider.value;mpSettingsChanged(true);}};
   slider.onkeyup=e=>{if(["Home","End","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)&&Number(field.value)!==Number(slider.value)){field.value=slider.value;mpSettingsChanged(true);}};
  }

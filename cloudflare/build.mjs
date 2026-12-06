@@ -36,6 +36,12 @@ for (const name of ["showSolution", "startLocal", "start", "loadById", "load", "
 patch(/function elapsedCentiseconds\(\)\s*\{[^}]*\}/g,
   "function elapsedCentiseconds(){return mpElapsed();}");
 patch("if(solved)freezeStatistics();", "if(solved)mpSubmit();");
+patch('<dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">No</dd>',
+  '<dt>Reveals used</dt><dd id="stat-reveals">0</dd><dt>Checks used</dt><dd id="stat-checks">0</dd>');
+patch('$("stat-solution").textContent=stats.solutionPeeked?"Yes":"No";',
+  '$("stat-reveals").textContent=mpHintUses("reveal");');
+patch('$("stat-domains").textContent=stats.domainAssist?"Yes":"No";',
+  '$("stat-checks").textContent=mpHintUses("check");');
 
 // Full and Light use the shared singleplayer engine. Only unassisted
 // multiplayer replaces its deductions with direct rule checks.

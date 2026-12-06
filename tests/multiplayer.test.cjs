@@ -34,6 +34,15 @@ test("Cloudflare build leaves original intact and generates syntactically valid 
  const html=fs.readFileSync(path.join(root,"cloudflare/dist/multiplayer.html"),"utf8");
  assert.ok(html.includes('id="mp-ranking"'));
  assert.ok(html.includes("mpStartup();"));
+ for(const kind of ["reveals","checks"]){
+  assert.ok(html.includes('id="mp-'+kind+'-range" type="range" min="0" max="15" step="1" value="0"'));
+  assert.ok(html.includes('id="stat-'+kind+'">0</dd>'));
+ }
+ assert.ok(!html.includes('id="stat-solution"'));
+ assert.ok(!html.includes('id="stat-domains"'));
+ const landing=fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8");
+ assert.ok(landing.includes('id="stat-solution"'));
+ assert.ok(landing.includes('id="stat-domains"'));
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(m[1]));
  assert.ok(fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8").includes("Play multiplayer"));
  assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["index.html","multiplayer.html"]);
