@@ -27,3 +27,7 @@ If curated loading fails, the current board remains playable and locally generat
 Set **Settings → Pages → Build and deployment** to **GitHub Actions**. The workflow `.github/workflows/deploy.yml` deploys on pushes to `main`.
 
 For local development, serve the directory with a static HTTP server. Curated puzzles require network access.
+
+[Cloudflare Workers](https://skyscrapergameweb.tonycwang.workers.dev) hosts the
+singleplayer game and multiplayer rooms. See the [Cloudflare setup and testing
+guide](cloudflare/README.md). GitHub Pages serves singleplayer.

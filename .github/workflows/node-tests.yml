@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Preinstalled Google Chrome
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -24,3 +24,7 @@ jobs:
           package-manager-cache: false
       - name: Run regression tests
         run: node --test tests/*.test.cjs
+      - name: Install pinned multiplayer test dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run Workers and desktop/mobile browser integration tests
+        run: npm run test:multiplayer

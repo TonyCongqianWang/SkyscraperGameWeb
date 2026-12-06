@@ -1,0 +1,339 @@
+import {DurableObject} from "cloudflare:workers";
+import {handleApi, LEVELS, json} from "./api.mjs";
+import {matchesSolution, roomView} from "./validation.mjs";
+
+const DAY = 86_400_000;
+const ROUND_LIMIT = 7_200_000;
+const JOIN_TIMEOUT = 15_000;
+const MAX_PLAYERS = 24;
+const assistModes = ["off", "light", "full"];
+const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true};
+const validSettings = s => s && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
+  LEVELS.includes(s.difficulty) &&
+  (s.domainAssist === undefined ? typeof s.autoDomains === "boolean" : assistModes.includes(s.domainAssist)) &&
+  (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean");
+const validToken = t => typeof t === "string" &&
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(t);
+function nameFor(value) {
+  if (typeof value !== "string" || /[^A-Za-z _-]/.test(value)) return "";
+  const name = value.trim();
+  return name.length <= 24 ? name : "";
+}
+
+class RoomError extends Error {
+  constructor(message, closeCode = 4003) {
+    super(message);
+    this.closeCode = closeCode;
+  }
+}
+
+function send(ws, message) {
+  try {
+    ws.send(JSON.stringify(message));
+  } catch {
+    // The socket may have disconnected during a storage operation.
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    if (!new URL(request.url).pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    try {
+      return await handleApi(request, env);
+    } catch (error) {
+      console.error("API failure", error);
+      return json({error: "Service unavailable"}, 503);
+    }
+  }
+};
+
+export class GameRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.room = null;
+    this.tail = Promise.resolve();
+    this.messageLimits = new WeakMap();
+    ctx.blockConcurrencyWhile(async () => {
+      this.room = await ctx.storage.get("room") || null;
+    });
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  // Serialize mutations across D1 awaits, alarms and simultaneous submissions.
+  serial(fn) {
+    const next = this.tail.then(fn);
+    this.tail = next.catch(() => {});
+    return next;
+  }
+
+  sockets(exclude) {
+    return this.ctx.getWebSockets().filter(ws => ws !== exclude && ws.readyState === 1);
+  }
+
+  async schedule(storage, deadline) {
+    for (const ws of this.sockets()) {
+      const session = ws.deserializeAttachment();
+      if (session?.joinBy) deadline = Math.min(deadline, session.joinBy);
+    }
+    if (Number.isFinite(deadline)) await storage.setAlarm(deadline);
+    else await storage.deleteAlarm();
+  }
+
+  async save(room) {
+    await this.ctx.storage.transaction(async storage => {
+      if (room) await storage.put("room", room);
+      else await storage.delete("room");
+      await this.schedule(storage, room?.deadline ?? Infinity);
+    });
+    this.room = room;
+  }
+
+  online(exclude) {
+    return new Set(this.sockets(exclude).map(ws => ws.deserializeAttachment()?.playerId).filter(Boolean));
+  }
+
+  broadcast(exclude) {
+    const online = this.online(exclude);
+    const now = Date.now();
+    for (const ws of this.sockets(exclude)) {
+      const playerId = ws.deserializeAttachment()?.playerId;
+      if (playerId) send(ws, roomView(this.room, playerId, online, now));
+    }
+  }
+
+  async fetch(request) {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return json({error: "Upgrade required"}, 426);
+    }
+    return this.serial(async () => {
+      if (this.sockets().length >= MAX_PLAYERS * 2) return json({error: "Room connection limit"}, 429);
+      const joinBy = Date.now() + JOIN_TIMEOUT;
+      const alarm = await this.ctx.storage.getAlarm();
+      if (alarm === null || alarm > joinBy) await this.ctx.storage.setAlarm(joinBy);
+      const {0: client, 1: server} = new WebSocketPair();
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({joinBy});
+      return new Response(null, {status: 101, webSocket: client});
+    });
+  }
+
+  async webSocketMessage(ws, raw) {
+    const receivedAt = Date.now();
+    return this.serial(async () => {
+      if (ws.readyState !== 1 && !ws.deserializeAttachment()?.playerId) return;
+      if (typeof raw !== "string" || raw.length > 4096) {
+        ws.close(1009, "Invalid message");
+        return;
+      }
+      let limit = this.messageLimits.get(ws);
+      if (!limit || receivedAt - limit.since >= 10_000) {
+        limit = {since: receivedAt, count: 0};
+        this.messageLimits.set(ws, limit);
+      }
+      if (++limit.count > 30) {
+        ws.close(1008, "Message limit exceeded");
+        return;
+      }
+
+      try {
+        let message;
+        try {
+          message = JSON.parse(raw);
+        } catch {
+          throw new RoomError("Invalid message");
+        }
+        if (!message || typeof message.type !== "string") throw new RoomError("Invalid message");
+        const session = ws.deserializeAttachment();
+        if (session?.playerId) {
+          await this.action(ws, message, session.playerId, receivedAt);
+        } else if (session?.joinBy >= Date.now() && message.type === "hello") {
+          await this.hello(ws, message);
+        } else {
+          throw new RoomError("Join the room first");
+        }
+      } catch (error) {
+        if (!(error instanceof RoomError)) console.error("Room operation failed", error);
+        const reason = error instanceof RoomError ? error.message : "Room operation failed; retry";
+        send(ws, {type: "error", error: reason});
+        if (!ws.deserializeAttachment()?.playerId) ws.close(error.closeCode || 1011, reason);
+      }
+    });
+  }
+
+  async hello(ws, message) {
+    if (!validToken(message.token)) throw new RoomError("Invalid nickname or token");
+
+    const room = this.room ? structuredClone(this.room) : null;
+    let player = room?.players.find(p => p.token === message.token);
+    if (!player) {
+      const name = nameFor(message.name);
+      if (!name) throw new RoomError("Use letters, spaces, hyphens, or underscores in your nickname");
+      player = {id: crypto.randomUUID(), name, token: message.token};
+      if (!room) {
+        if (message.create !== true) throw new RoomError("Room not found");
+        await this.save({
+          host: player.id, phase: "lobby", deadline: Date.now() + DAY,
+          settings: {...defaultSettings}, players: [player], round: null
+        });
+      } else {
+        if (message.create === true) throw new RoomError("Room already exists", 4004);
+        if (room.phase !== "lobby") throw new RoomError("Join after the round");
+        if (room.players.length >= MAX_PLAYERS) throw new RoomError("Room is full");
+        room.players.push(player);
+        await this.save(room);
+      }
+    }
+
+    for (const other of this.sockets(ws)) {
+      if (other.deserializeAttachment()?.playerId === player.id) {
+        other.serializeAttachment(null);
+        other.close(4001, "Replaced connection");
+      }
+    }
+    ws.serializeAttachment({playerId: player.id});
+    this.broadcast();
+  }
+
+  async action(ws, message, playerId, receivedAt) {
+    const room = structuredClone(this.room);
+    const player = room?.players.find(p => p.id === playerId);
+    if (!player) {
+      ws.close(4003, "Room expired");
+      return;
+    }
+    const host = playerId === room.host;
+    const round = room.round;
+    switch (message.type) {
+      case "settings":
+      case "start": {
+        if (!host || room.phase !== "lobby") throw new RoomError("Only the host can configure a waiting room");
+        if (!validSettings(message.settings)) throw new RoomError("Invalid round settings");
+        const {size, difficulty, autoDomains, deadEndDetection} = message.settings;
+        const domainAssist = message.settings.domainAssist ?? (autoDomains ? "full" : "off");
+        room.settings = {
+          size, difficulty, domainAssist, autoDomains: domainAssist === "full",
+          deadEndDetection: domainAssist !== "off" || deadEndDetection !== false
+        };
+        if (message.type === "start") await this.startRound(room, ws);
+        break;
+      }
+      case "submit": {
+        if (!round || message.roundId !== round.id || !round.participants.includes(playerId)) {
+          throw new RoomError("Not a participant in this round");
+        }
+        if (round.results.some(result => result.playerId === playerId)) {
+          send(ws, roomView(this.room, playerId, this.online(), Date.now()));
+          return;
+        }
+        if (room.phase !== "running" || receivedAt < round.startAt || receivedAt >= room.deadline) {
+          throw new RoomError("Round is not running");
+        }
+        if (!matchesSolution(message.grid, round.puzzle)) {
+          send(ws, {type: "submission", accepted: false, error: "Incorrect solution"});
+          return;
+        }
+        round.results.push({playerId, name: player.name, finishedAt: receivedAt,
+          elapsedMs: receivedAt - round.startAt});
+        if (round.results.length === round.participants.length) this.finish(room);
+        break;
+      }
+      case "end":
+        if (!host || room.phase !== "running") throw new RoomError("Action unavailable in this room state");
+        this.finish(room);
+        break;
+      case "next": {
+        if (!host || room.phase !== "finished") throw new RoomError("Action unavailable in this room state");
+        const online = this.online();
+        room.phase = "lobby";
+        room.round = null;
+        room.deadline = Date.now() + DAY;
+        room.players = room.players.filter(p => p.id === room.host || online.has(p.id));
+        break;
+      }
+      case "leave":
+        if (room.phase !== "lobby" || host) return;
+        room.players = room.players.filter(p => p.id !== playerId);
+        await this.save(room);
+        ws.serializeAttachment(null);
+        ws.close(1000, "Left room");
+        this.broadcast();
+        return;
+      default:
+        throw new RoomError("Action unavailable in this room state");
+    }
+    await this.save(room);
+    this.broadcast();
+  }
+
+  async startRound(room, ws) {
+    const {size, difficulty} = room.settings;
+    const count = await this.env.DB.prepare(
+      "SELECT count(*) AS n FROM puzzles WHERE size=? AND difficulty=?"
+    ).bind(size, difficulty).first("n");
+    if (!count) throw new RoomError("No puzzles for this size and difficulty");
+    const puzzle = await this.env.DB.prepare(
+      "SELECT size,difficulty,clues,givens,solution FROM puzzles WHERE size=? AND difficulty=? ORDER BY id LIMIT 1 OFFSET ?"
+    ).bind(size, difficulty, Math.floor(Math.random() * count)).first();
+    if (!puzzle) throw new RoomError("Puzzle bank changed; try again");
+
+    const online = this.online();
+    if (ws.readyState !== 1) throw new RoomError("Host disconnected");
+    room.phase = "countdown";
+    room.deadline = Date.now() + 3000;
+    room.round = {
+      id: crypto.randomUUID(), revealAt: room.deadline, startAt: null, puzzle, results: [],
+      participants: room.players.filter(p => online.has(p.id)).map(p => p.id)
+    };
+  }
+
+  finish(room) {
+    room.phase = "finished";
+    room.round.endedAt = Date.now();
+    room.deadline = room.round.endedAt + DAY;
+  }
+
+  async webSocketClose(ws) {
+    try {
+      ws.close(1000, "Closed");
+    } catch {}
+    return this.serial(async () => {
+      if (this.room && ws.deserializeAttachment()?.playerId) this.broadcast(ws);
+    });
+  }
+
+  async webSocketError(ws) {
+    try {
+      ws.close(1011, "Connection error");
+    } catch {}
+    return this.webSocketClose(ws);
+  }
+
+  async alarm() {
+    return this.serial(async () => {
+      const now = Date.now();
+      for (const ws of this.sockets()) {
+        const session = ws.deserializeAttachment();
+        if (session?.joinBy && session.joinBy <= now) ws.close(4003, "Join timed out");
+      }
+
+      const room = structuredClone(this.room);
+      if (!room || now < room.deadline) {
+        await this.schedule(this.ctx.storage, room?.deadline ?? Infinity);
+        return;
+      }
+      if (room.phase === "countdown") {
+        room.phase = "running";
+        room.round.startAt = now;
+        room.deadline = now + ROUND_LIMIT;
+      } else if (room.phase === "running") {
+        this.finish(room);
+      } else {
+        await this.save(null);
+        for (const ws of this.sockets()) ws.close(4003, "Room expired");
+        return;
+      }
+      await this.save(room);
+      this.broadcast();
+    });
+  }
+}

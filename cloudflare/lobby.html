@@ -1,0 +1,81 @@
+<div class="mp-sidebar">
+<section class="panel mp-ranking" id="mp-ranking" aria-labelledby="mp-ranking-heading" hidden>
+  <header class="mp-ranking-head">
+    <h2 id="mp-ranking-heading">Ranking</h2>
+    <p class="sub" id="mp-count"></p>
+    <p id="mp-clock"></p>
+  </header>
+  <div class="mp-table-frame">
+    <table class="mp-table" aria-labelledby="mp-ranking-heading">
+      <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Status</th></tr></thead>
+      <tbody id="mp-results"></tbody>
+    </table>
+  </div>
+</section>
+<aside class="panel controls" id="mp-panel" aria-labelledby="mp-heading">
+  <header class="mp-header">
+    <h2 id="mp-heading">Multiplayer</h2>
+    <p id="mp-status" class="sub" role="status">Create or join a room.</p>
+  </header>
+  <div id="mp-join">
+    <label for="mp-name">Nickname</label>
+    <div class="mp-field">
+      <input id="mp-name" maxlength="24" autocomplete="nickname" spellcheck="false">
+      <button id="mp-reroll" class="primary mp-secondary" type="button" aria-label="Generate another nickname">Shuffle</button>
+    </div>
+    <label for="mp-code">Room code</label>
+    <input id="mp-code" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="mp-buttons">
+      <button id="mp-create" class="primary" type="button">Create room</button>
+      <button id="mp-connect" class="primary mp-secondary" type="button">Join room</button>
+    </div>
+  </div>
+  <div id="mp-room" hidden>
+    <div class="mp-room-bar">
+      <p>Room code <strong id="mp-room-code"></strong></p>
+      <button id="mp-invite" class="primary mp-secondary" type="button">Copy invite link</button>
+    </div>
+    <div class="mp-room-body">
+      <section class="mp-settings" aria-labelledby="mp-settings-heading">
+        <h3 id="mp-settings-heading">Round settings</h3>
+        <div class="mp-slider">
+          <label for="mp-size">Grid size <output id="mp-size-out" for="mp-size">5 × 5</output></label>
+          <input id="mp-size" type="range" min="4" max="9" step="1" value="5" aria-valuetext="5 by 5" disabled>
+        </div>
+        <div class="mp-slider">
+          <label for="mp-difficulty">Difficulty <output id="mp-difficulty-out" for="mp-difficulty">Medium</output></label>
+          <input id="mp-difficulty" type="range" min="0" max="7" step="1" value="2" aria-valuetext="Medium" aria-describedby="mp-availability" disabled>
+          <p id="mp-availability" class="sub" hidden></p>
+        </div>
+        <fieldset class="mp-mode" id="mp-domain-assist" disabled>
+          <legend>Domain assist</legend>
+          <div class="mp-mode-options">
+            <label><input type="radio" name="mp-assist-mode" value="full"><span>Full</span></label>
+            <label><input type="radio" name="mp-assist-mode" value="light"><span>Light</span></label>
+            <label><input type="radio" name="mp-assist-mode" value="off" checked><span>Off</span></label>
+          </div>
+        </fieldset>
+        <div class="mp-assist">
+          <span id="mp-dead-ends-label">Dead-end detection</span>
+          <button id="mp-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="mp-dead-ends-label" disabled>
+            <span id="mp-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span>
+          </button>
+        </div>
+        <button id="mp-start" class="primary" type="button" hidden>Start round</button>
+        <button id="mp-end" class="primary mp-secondary" type="button" hidden>End round</button>
+        <button id="mp-next" class="primary" type="button" hidden>Next round</button>
+      </section>
+      <section class="mp-roster" aria-labelledby="mp-players-heading">
+        <h3 id="mp-players-heading">Players</h3>
+        <div class="mp-table-frame">
+          <table class="mp-table" aria-labelledby="mp-players-heading">
+            <thead><tr><th scope="col">Player</th><th scope="col">Status</th></tr></thead>
+            <tbody id="mp-players"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <button id="mp-leave" class="primary mp-secondary" type="button">Leave room</button>
+  </div>
+</aside>
+</div>

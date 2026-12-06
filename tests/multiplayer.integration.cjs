@@ -1,0 +1,527 @@
+const assert = require("node:assert/strict");
+const {spawn, execFileSync} = require("node:child_process");
+const {randomBytes, randomUUID} = require("node:crypto");
+const {once} = require("node:events");
+const {mkdtemp, rm} = require("node:fs/promises");
+const {tmpdir} = require("node:os");
+const {join, resolve} = require("node:path");
+const {setTimeout: delay} = require("node:timers/promises");
+const {test} = require("node:test");
+const {chromium, devices} = require("playwright-core");
+const WebSocket = require("ws");
+
+const root = resolve(__dirname, "..");
+const wrangler = join(root, "node_modules/wrangler/bin/wrangler.js");
+const canonical = "1234234134124123";
+const puzzle = {size: 4, difficulty: "easy", clues: "4321122243211222", givens: "0034234100124103"};
+const solution = [...canonical].map(Number);
+const settings = {size: 4, difficulty: "easy", autoDomains: true, deadEndDetection: false};
+const code = () => randomBytes(6).toString("hex");
+
+async function waitFor(read, description, timeout = 8000) {
+  const end = Date.now() + timeout;
+  do {
+    const value = await read();
+    if (value) return value;
+    await delay(25);
+  } while (Date.now() < end);
+  throw Error("Timed out waiting for " + description);
+}
+
+function localWrangler(state, ...args) {
+  execFileSync(process.execPath, [wrangler, ...args, "--local", "--persist-to", state], {
+    cwd: root, env: {...process.env, CI: "true", WRANGLER_LOG_PATH: state + "/logs"}, stdio: "pipe"
+  });
+}
+
+async function startWorker(state) {
+  const worker = spawn(process.execPath, [wrangler, "dev", "--port", "0", "--inspector-port", "0",
+    "--local", "--persist-to", state], {
+    cwd: root, env: {...process.env, CI: "true", WRANGLER_LOG_PATH: state + "/logs"}, detached: true
+  });
+  const exited = once(worker, "exit");
+  let output = "";
+  worker.stdout.on("data", data => { output += data; });
+  worker.stderr.on("data", data => { output += data; });
+  const stop = async () => {
+    if (worker.exitCode !== null || worker.signalCode) return;
+    process.kill(-worker.pid, "SIGTERM");
+    await exited;
+  };
+  try {
+    const url = await waitFor(() => {
+      if (worker.exitCode !== null) throw Error(output);
+      return output.match(/Ready on (http:\/\/localhost:\d+|http:\/\/127\.0\.0\.1:\d+)/)?.[1];
+    }, "Wrangler startup", 15000);
+    return {url, stop, logs: () => output};
+  } catch (error) {
+    await stop();
+    throw Error(output, {cause: error});
+  }
+}
+
+async function client(base, room, name, create, token = randomUUID(), origin = base) {
+  const socket = new WebSocket(base.replace(/^http/, "ws") + "/api/rooms/" + room + "/ws", {origin});
+  const messages = [];
+  socket.on("message", data => {
+    const raw = data.toString();
+    messages.push(raw === "pong" ? raw : JSON.parse(raw));
+  });
+  await once(socket, "open");
+  socket.on("error", () => {});
+  const send = message => socket.send(JSON.stringify(message));
+  send({type: "hello", token, name, create});
+  return {
+    token, socket, send, close: () => socket.terminate(), mark: () => messages.length,
+    messages,
+    read: (predicate, after = 0) => waitFor(() => messages.slice(after).find(predicate), name + " message"),
+  };
+}
+
+const phase = value => m => m.type === "state" && m.phase === value;
+const resultCount = count => m => m.type === "state" && m.round?.results.length === count;
+const failed = text => m => m.type === "error" && m.error.includes(text);
+
+function verifyPublic(messages, ...tokens) {
+  const raw = JSON.stringify(messages);
+  assert.doesNotMatch(raw, /"solution"|"token"/);
+  assert.ok(!raw.includes(canonical));
+  for (const token of tokens) assert.ok(!raw.includes(token));
+}
+
+test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 75000}, async t => {
+  const state = await mkdtemp(join(tmpdir(), "skyscraper-test-"));
+  let worker;
+  const clients = [];
+  const login = async (...args) => {
+    const connection = await client(worker.url, ...args);
+    clients.push(connection);
+    return connection;
+  };
+  t.after(async () => {
+    clients.forEach(c => c.close());
+    await worker?.stop();
+    await rm(state, {recursive: true, force: true});
+  });
+
+  execFileSync(process.execPath, ["cloudflare/build.mjs"], {cwd: root});
+  localWrangler(state, "d1", "migrations", "apply", "DB");
+  localWrangler(state, "d1", "execute", "DB", "--command",
+    `INSERT INTO puzzles VALUES
+       ('fixture',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}'),
+       ('early',4,'hard','${puzzle.clues}','0000000000000000','${canonical}')`);
+  worker = await startWorker(state);
+
+  await t.test("room protocol, concurrent finishes, and recovery after runtime restart", async () => {
+    const room = code();
+    const host = await login(room, "Host", true);
+    const hostLobby = await host.read(phase("lobby"));
+    const guest = await login(room, "Guest", false);
+    const guestLobby = await guest.read(phase("lobby"));
+    assert.equal(guestLobby.host, hostLobby.you);
+    assert.deepEqual(guestLobby.players.map(p => p.name), ["Host", "Guest"]);
+
+    const invalidName = await login(code(), "Bad_Name2!", true);
+    assert.ok(await invalidName.read(failed("Use letters")));
+    const other = await login(code(), "  Other_Name-Here  ", true);
+    assert.deepEqual((await other.read(phase("lobby"))).players.map(p => p.name), ["Other_Name-Here"]);
+    const collision = await login(room, "Collision", true);
+    assert.ok(await collision.read(failed("already exists")));
+    await assert.rejects(client(worker.url, room, "Foreign", false, randomUUID(), "https://example.com"), /403/);
+    const oversized = await login(room, "Oversized", false, guest.token);
+    await oversized.read(phase("lobby"));
+    const oversizedClosed = once(oversized.socket, "close");
+    oversized.socket.send("x".repeat(4097));
+    assert.equal((await oversizedClosed)[0], 1009);
+    const rejoined = await login(room, "Guest", false, guest.token);
+    assert.equal((await rejoined.read(phase("lobby"))).you, guestLobby.you);
+
+    rejoined.send({type: "settings", settings});
+    assert.ok(await rejoined.read(failed("Only the host")));
+    let mark = rejoined.mark();
+    rejoined.send({type: "start", settings});
+    assert.ok(await rejoined.read(failed("Only the host"), mark));
+
+    host.send({type: "start", settings});
+    const countdown = await rejoined.read(phase("countdown"));
+    assert.equal(countdown.settings.domainAssist, "full");
+    assert.equal(countdown.settings.deadEndDetection, true);
+    assert.equal(countdown.round.puzzle, undefined);
+    assert.equal(countdown.round.startAt, null);
+    assert.equal(countdown.round.participants.length, 2);
+    const late = await login(room, "Late", false);
+    assert.ok(await late.read(failed("Join after")));
+    mark = host.mark();
+    host.send({type: "settings", settings: {...settings, autoDomains: false}});
+    host.send({type: "submit", roundId: countdown.round.id, grid: solution});
+    assert.ok(await host.read(failed("Only the host"), mark));
+    assert.ok(await host.read(failed("Round is not running"), mark));
+
+    const [active, guestActive] = await Promise.all([host.read(phase("running")), rejoined.read(phase("running"))]);
+    const roundId = active.round.id;
+    assert.ok(active.round.startAt >= countdown.round.revealAt);
+    assert.equal(active.round.startAt, guestActive.round.startAt);
+    assert.equal(guestActive.settings.domainAssist, "full");
+    assert.deepEqual(active.round.puzzle, guestActive.round.puzzle);
+    assert.deepEqual(active.round.puzzle, {...puzzle, clues: [...puzzle.clues].map(Number), givens: [...puzzle.givens].map(Number)});
+
+    host.send({type: "submit", roundId, grid: solution.toReversed()});
+    assert.ok(await host.read(m => m.type === "submission" && m.accepted === false));
+    host.send({type: "submit", roundId, grid: solution, elapsedMs: -5000});
+    const [first, guestFirst] = await Promise.all([host.read(resultCount(1)), rejoined.read(resultCount(1))]);
+    assert.deepEqual(first.round.results, guestFirst.round.results);
+    assert.equal(first.round.results[0].elapsedMs, first.round.results[0].finishedAt - active.round.startAt);
+    assert.ok(first.round.results[0].elapsedMs >= 0);
+    mark = host.mark();
+    host.send({type: "submit", roundId, grid: []});
+    rejoined.send({type: "submit", roundId, grid: solution});
+    host.send({type: "submit", roundId, grid: solution});
+    const [finished, guestFinished] = await Promise.all([host.read(phase("finished")), rejoined.read(phase("finished"))]);
+    assert.deepEqual(finished.round.results, guestFinished.round.results);
+    assert.deepEqual(finished.round.results[0], first.round.results[0]);
+    assert.equal(finished.round.results[1].playerId, guestLobby.you);
+    assert.ok(await host.read(m => resultCount(2)(m), mark));
+    assert.ok(other.messages.filter(m => typeof m !== "string").every(m => m.phase === "lobby"));
+
+    verifyPublic([...host.messages, ...rejoined.messages], host.token, guest.token);
+    for (const c of clients) c.close();
+    await worker.stop();
+    worker = await startWorker(state);
+    const restored = await login(room, "Host", false, host.token);
+    const restoredGuest = await login(room, "Guest", false, guest.token);
+    const restoredRound = (await restored.read(phase("finished"))).round;
+    assert.deepEqual(restoredRound, finished.round);
+    restored.socket.send("ping");
+    assert.ok(await restored.read(m => m === "pong"));
+    mark = restored.mark();
+    restored.send({type: "next"});
+    assert.ok(await restored.read(phase("lobby"), mark));
+    restored.send({type: "start", settings: {...settings, domainAssist: "light"}});
+    const second = await restored.read(m => phase("running")(m) && m.round.id !== roundId);
+    assert.equal(second.settings.domainAssist, "light");
+    assert.equal(second.settings.autoDomains, false);
+    assert.equal(second.settings.deadEndDetection, true);
+    assert.equal(second.round.participants.length, 2);
+    assert.equal(second.round.results.length, 0);
+    restoredGuest.send({type: "submit", roundId, grid: solution});
+    assert.ok(await restoredGuest.read(failed("Not a participant")));
+  });
+
+  await t.test("desktop and mobile gameplay, ranking updates, and refresh", async b => {
+    const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
+      args: ["--no-sandbox"]});
+    b.after(() => browser.close());
+    const desktop = await browser.newContext({viewport: {width: 1440, height: 900}});
+    const mobile = await browser.newContext(devices["iPhone 13"]);
+    const alice = await desktop.newPage();
+    const bob = await mobile.newPage();
+    const errors = [];
+    for (const page of [alice, bob]) page.on("pageerror", error => errors.push(error.message));
+    const game = worker.url + "/multiplayer.html";
+    await alice.goto(game);
+    const generated = await alice.locator("#mp-name").inputValue();
+    assert.match(generated, /^[A-Z][a-z]+ the [A-Z][a-z]+$/);
+    await alice.getByRole("button", {name: "Generate another nickname"}).click();
+    assert.notEqual(await alice.locator("#mp-name").inputValue(), generated);
+    const nickname = alice.locator("#mp-name");
+    await nickname.click();
+    assert.equal(await nickname.evaluate(input => input.value.slice(input.selectionStart, input.selectionEnd)),
+      await nickname.inputValue());
+    await alice.keyboard.insertText("  Alice!2é  ");
+    assert.equal(await nickname.inputValue(), "  Alice  ");
+    await alice.locator("#mp-create").click();
+    await alice.locator("#mp-room-code").waitFor();
+    assert.equal(await alice.evaluate(() => mpState.players[0].name), "Alice");
+    await bob.goto(alice.url());
+    await bob.locator("#mp-name").fill("");
+    await bob.locator("#mp-connect").click();
+    await bob.locator("#mp-room-code").waitFor();
+    const bobName = await bob.evaluate(() => mpState.players.find(player => player.id === mpState.you).name);
+    assert.match(bobName, /^[A-Z][a-z]+ the [A-Z][a-z]+$/);
+    await alice.getByRole("table", {name: "Players"}).getByRole("row").filter({hasText: bobName}).waitFor();
+    await alice.locator("#mp-size:enabled").waitFor();
+    assert.equal(await alice.locator("#mp-start").isEnabled(), false);
+    await alice.locator("#mp-size").press("Home");
+    assert.equal(await alice.locator("#mp-size-out").innerText(), "4 × 4");
+    await alice.locator("#mp-difficulty").press("Home");
+    assert.equal(await alice.locator("#mp-difficulty-out").innerText(), "Very easy");
+    assert.equal(await alice.locator("#mp-start").isEnabled(), false);
+    await alice.locator("#mp-difficulty").press("ArrowRight");
+    assert.equal(await alice.locator("#mp-difficulty-out").innerText(), "Easy");
+    await bob.locator("#mp-difficulty-out").filter({hasText: /^Easy$/}).waitFor();
+    assert.equal(await bob.locator("#mp-size").isEnabled(), false);
+    assert.equal(await bob.locator("#mp-difficulty").isEnabled(), false);
+    assert.equal(await bob.getByRole("radio", {name: "Off"}).isEnabled(), false);
+    assert.equal(await bob.locator("#mp-start").isVisible(), false);
+    assert.equal(await alice.locator("#mp-ranking").isVisible(), false);
+    await alice.locator("#mp-start").click();
+    await alice.locator("#mp-status").filter({hasText: /Get ready|Starting/}).waitFor();
+    assert.equal(await alice.locator("#board .cell").count(), 0);
+    assert.equal(await bob.locator("#board .cell").count(), 0);
+    await bob.locator("#mp-game").waitFor();
+    await alice.locator("#mp-game").waitFor();
+    for (const page of [alice, bob]) {
+      assert.equal(await page.locator("#domains").isVisible(), false);
+      assert.equal(await page.locator("#pencil").isVisible(), true);
+      assert.equal(await page.locator("#show-solution").isVisible(), false);
+      assert.equal(await page.locator("#load").isVisible(), false);
+      const layout = await page.evaluate(() => {
+        const rect = id => document.getElementById(id).getBoundingClientRect();
+        const game = rect("mp-game"), ranking = rect("mp-ranking"), settings = rect("mp-panel");
+        return {
+          width: innerWidth, scroll: document.documentElement.scrollWidth,
+          columns: getComputedStyle(document.querySelector(".layout")).gridTemplateColumns.split(" ").length,
+          gameRight: game.right, gameTop: game.top, gameBottom: game.bottom,
+          rankingTop: ranking.top, rankingLeft: ranking.left, rankingBottom: ranking.bottom,
+          settingsLeft: settings.left, settingsTop: settings.top
+        };
+      });
+      assert.ok(layout.scroll <= layout.width);
+      assert.equal(layout.columns, page === alice ? 2 : 1);
+      assert.ok(layout.rankingBottom < layout.settingsTop);
+      assert.equal(layout.rankingLeft, layout.settingsLeft);
+      if (page === alice) {
+        assert.ok(layout.rankingLeft > layout.gameRight);
+        assert.equal(layout.rankingTop, layout.gameTop);
+      } else {
+        assert.ok(layout.rankingTop > layout.gameBottom);
+      }
+    }
+
+    const desktopViewport = alice.viewportSize();
+    for (const viewport of [desktopViewport, {width: 901, height: 440}]) {
+      await alice.setViewportSize(viewport);
+      const sidebar = await alice.locator(".mp-sidebar").evaluate(element => {
+        const board = document.querySelector("#mp-game");
+        const top = board.getBoundingClientRect().top;
+        const sidebarRect = element.getBoundingClientRect(), gameRect = board.getBoundingClientRect();
+        const overflows = element.scrollHeight > element.clientHeight;
+        element.scrollTop = element.scrollHeight;
+        const bottomControl = document.querySelector("#mp-leave").getBoundingClientRect();
+        const metrics = {
+          topDifference: sidebarRect.top - gameRect.top,
+          bottomDifference: sidebarRect.bottom - gameRect.bottom,
+          horizontalOverflow: element.scrollWidth > element.clientWidth,
+          overflows, scrolled: element.scrollTop > 0,
+          gameStayedPut: board.getBoundingClientRect().top === top,
+          lastControlReachable: bottomControl.bottom <= sidebarRect.bottom
+        };
+        element.scrollTop = 0;
+        return metrics;
+      });
+      assert.equal(sidebar.topDifference, 0);
+      assert.equal(sidebar.bottomDifference, 0);
+      assert.equal(sidebar.horizontalOverflow, false);
+      if (viewport.height === 440) {
+        assert.equal(sidebar.overflows, true);
+        assert.equal(sidebar.scrolled, true);
+        assert.equal(sidebar.gameStayedPut, true);
+        assert.equal(sidebar.lastControlReachable, true);
+      }
+    }
+    await alice.setViewportSize(desktopViewport);
+    assert.equal(await bob.locator(".mp-sidebar").evaluate(element => getComputedStyle(element).overflowY), "visible");
+
+    const squares = page => page.locator("#board .cell");
+    // A partial sightline stays playable. A completed sightline is compared directly.
+    const visibility = await alice.evaluate(() => {
+      const currentGrid = grid, currentClues = clues, currentDiagnostics = diagnostics;
+      try {
+        grid = Array.from({length: n}, () => Array(n).fill(0));
+        clues = Array(4*n).fill(0);
+        clues[2*n] = 2;
+        grid[0][0] = 4;
+        const partial = evaluateState();
+        grid[0] = [4,1,2,3];
+        return {partial, complete: evaluateState(), reason: diagnosticMessage()};
+      } finally {
+        grid = currentGrid;clues = currentClues;diagnostics = currentDiagnostics;
+      }
+    });
+    assert.deepEqual(visibility, {partial: false, complete: true, reason: "visibility clue mismatch"});
+
+    await squares(bob).nth(0).dblclick();
+    const wrongHeight = bob.locator("#picker-pad button").getByText("3", {exact: true});
+    assert.equal(await wrongHeight.isEnabled(), true);
+    await wrongHeight.tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 3/);
+    await bob.locator("#status").filter({hasText: /repeated height.*Undo/}).waitFor();
+    await bob.reload();
+    await bob.locator("#status").filter({hasText: /repeated height.*Undo/}).waitFor();
+    await squares(bob).nth(1).click();
+    assert.equal(await bob.locator("#pad button").getByText("1", {exact: true}).isEnabled(), false);
+    await bob.keyboard.press("2");
+    assert.match(await squares(bob).nth(1).getAttribute("aria-label"), /empty/);
+    await bob.locator("#undo").tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+
+    await alice.locator("#pencil").click();
+    await squares(alice).nth(0).click();
+    await alice.keyboard.press("1");
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /pencil marks 1/);
+    await alice.locator("#pencil").click();
+    await alice.keyboard.press("1");
+    await alice.keyboard.press("u");
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /empty/);
+    await alice.keyboard.press("1");
+    const startAt = await alice.evaluate(() => mpState.round.startAt);
+    const elapsed = await alice.evaluate(() => mpElapsed());
+    await alice.reload();
+    await alice.locator("#mp-game").waitFor();
+    assert.equal(await alice.evaluate(() => mpState.round.startAt), startAt);
+    assert.ok(await alice.evaluate(() => mpElapsed()) >= elapsed);
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker").waitFor();
+    const selected = await squares(bob).nth(0).elementHandle();
+    for (const i of [1, 8, 9, 14]) {
+      await squares(alice).nth(i).click();
+      await alice.keyboard.press(canonical[i]);
+    }
+    await bob.locator("#mp-results tr").filter({hasText: /Alice.*Finished/}).waitFor();
+    assert.ok(await selected.evaluate(element => element.isConnected));
+    assert.ok(await bob.locator("#picker").isVisible());
+    await bob.locator("#picker-pad button").getByText("1", {exact: true}).tap();
+    for (const i of [1, 8, 9, 14]) {
+      await squares(bob).nth(i).dblclick();
+      await bob.locator("#picker-pad button").getByText(canonical[i], {exact: true}).tap();
+    }
+    for (const page of [alice, bob]) {
+      await page.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*Finished")}).waitFor();
+    }
+    assert.deepEqual(await alice.locator("#mp-results tr").allTextContents(),
+      (await bob.locator("#mp-results tr").allTextContents()).map(row =>
+        row.replace(bobName + " (you)", bobName).replace("Alice", "Alice (you)")));
+    await alice.locator("#mp-next").click();
+    const detection = alice.getByRole("switch", {name: "Dead-end detection"});
+    await detection.click();
+    await bob.getByRole("switch", {name: "Dead-end detection", checked: false}).waitFor();
+    await alice.locator("#mp-start").click();
+    await alice.locator("#mp-game").waitFor();
+    await bob.locator("#mp-game").waitFor();
+    await squares(alice).nth(0).click();
+    await alice.locator("#pad button").getByText("3", {exact: true}).click();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 3/);
+    await alice.keyboard.press("1");
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+    await alice.locator("#undo").click();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 3/);
+    await squares(alice).nth(2).click();
+    await alice.keyboard.press("2");
+    assert.match(await squares(alice).nth(2).getAttribute("aria-label"), /value 3/);
+
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker-pad button").getByText("1", {exact: true}).tap();
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker-pad button").getByText("2", {exact: true}).tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 2/);
+
+    await alice.locator("#mp-end").click();
+    await alice.locator("#mp-next").click();
+    await alice.getByRole("radio", {name: "Light"}).check();
+    await bob.getByRole("radio", {name: "Light", checked: true}).waitFor();
+    assert.equal(await detection.getAttribute("aria-checked"), "true");
+    assert.equal(await detection.isEnabled(), false);
+    await alice.locator("#mp-start").click();
+    await bob.locator("#mp-game").waitFor();
+    await alice.locator("#mp-game").waitFor();
+    const lightPencil = bob.locator("#pencil");
+    assert.equal(await lightPencil.isEnabled(), true);
+    assert.equal(await bob.locator(".domain-digit").first().innerText(), "");
+    await lightPencil.tap();
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker-pad button").getByText("3", {exact: true}).tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty pencil marks 3/);
+    assert.equal(await bob.evaluate(() => mpCooldown), null);
+    await bob.reload();
+    await bob.locator("#mp-game").waitFor();
+    assert.equal(await lightPencil.getAttribute("aria-pressed"), "true");
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty pencil marks 3/);
+    await lightPencil.tap();
+    await squares(bob).nth(0).dblclick();
+    const wrong = bob.locator("#picker-pad button").getByText("3", {exact: true});
+    const right = bob.locator("#picker-pad button").getByText("1", {exact: true});
+    assert.equal(await wrong.isEnabled(), true);
+    await wrong.tap();
+    assert.equal(await wrong.evaluate(button => getComputedStyle(button).animationName), "mp-refill");
+    assert.equal(await right.isEnabled(), false);
+    assert.equal(await lightPencil.isEnabled(), false);
+    const until = await bob.evaluate(() => mpCooldown.until);
+    await bob.keyboard.press("1");
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+    assert.equal(await bob.evaluate(() => mpCooldown.until), until);
+    assert.equal(await bob.locator("#picker").isVisible(), true);
+    await bob.locator("#picker-pad button:enabled").first().waitFor();
+    assert.equal(await right.isEnabled(), true);
+    assert.equal(await lightPencil.isEnabled(), true);
+    await right.tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 1/);
+
+    await squares(alice).nth(0).click();
+    await alice.keyboard.press("3");
+    await alice.locator("#pad button.mp-cooling").getByText("3", {exact: true}).waitFor();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /empty/);
+    await alice.locator("#pad button:enabled").first().waitFor();
+    await alice.keyboard.press("1");
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+
+    for (const mode of ["Light", "Full"]) {
+      await alice.locator("#mp-end").click();
+      await alice.locator("#mp-next").click();
+      if (mode === "Light") {
+        // This fixture has no givens. A 4 in the first square already makes
+        // its sightlines impossible even though it creates no Latin duplicate.
+        const difficulty = alice.locator("#mp-difficulty:enabled");
+        await difficulty.waitFor();
+        await difficulty.press("ArrowRight");
+        await difficulty.press("ArrowRight");
+        await bob.locator("#mp-difficulty-out").filter({hasText: /^Hard$/}).waitFor();
+      } else {
+        await alice.getByRole("radio", {name: "Full"}).check();
+        await bob.getByRole("radio", {name: "Full", checked: true}).waitFor();
+      }
+      assert.equal(await detection.getAttribute("aria-checked"), "true");
+      assert.equal(await detection.isEnabled(), false);
+      await alice.locator("#mp-start").click();
+      await bob.locator("#mp-game").waitFor();
+      assert.equal(await bob.locator("#pencil").isVisible(), mode === "Light");
+      assert.equal(await bob.locator(".domain-digit").first().innerText(), mode === "Light" ? "" : "1");
+      await squares(bob).nth(0).dblclick();
+      await bob.locator("#picker-pad button").getByText("4", {exact: true}).tap();
+      assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 4/);
+      await bob.locator("#status").filter({hasText: /Contradiction:.*Undo/}).waitFor();
+      assert.equal(await bob.evaluate(() => grid.flat().filter(Boolean).length), 1);
+      await bob.locator("#undo").tap();
+      await bob.locator("#status").filter({hasText: /height is now ruled out/}).waitFor();
+      await bob.reload();
+      await bob.locator("#mp-game").waitFor();
+      assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+      await squares(bob).nth(0).dblclick();
+      const ruledOut = bob.locator("#picker-pad button").getByText("4", {exact: true});
+      if (mode === "Full") {
+        assert.equal(await ruledOut.isEnabled(), false);
+        assert.equal(await squares(bob).nth(0).locator(".domain-digit").last().evaluate(digit => digit.classList.contains("off")), true);
+      } else {
+        assert.equal(await ruledOut.isEnabled(), true);
+        await ruledOut.tap();
+        assert.equal(await ruledOut.evaluate(button => getComputedStyle(button).animationName), "mp-refill");
+        await bob.locator("#picker-pad button:enabled").first().waitFor();
+        assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+      }
+    }
+    assert.deepEqual(errors, []);
+  });
+
+  await t.test("asset allowlists", async () => {
+    const landing = await (await fetch(worker.url)).text();
+    assert.match(landing, /Play multiplayer/);
+    for (const path of ["/cloudflare/worker.mjs", "/cloudflare/migrations/0001_puzzles.sql",
+      "/cloudflare/private/puzzles.seed.sql", "/wrangler.jsonc"]) {
+      const response = await fetch(worker.url + path, {redirect: "manual"});
+      assert.equal(response.status, 404, path);
+    }
+    assert.ok(!(await (await fetch(worker.url + "/multiplayer.html")).text()).includes(canonical));
+  });
+  assert.doesNotMatch(worker.logs(), /Room operation failed|API failure/);
+});
