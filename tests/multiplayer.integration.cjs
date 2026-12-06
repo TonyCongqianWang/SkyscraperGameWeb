@@ -288,6 +288,40 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       }
     }
 
+    const desktopViewport = alice.viewportSize();
+    for (const viewport of [desktopViewport, {width: 901, height: 440}]) {
+      await alice.setViewportSize(viewport);
+      const sidebar = await alice.locator(".mp-sidebar").evaluate(element => {
+        const board = document.querySelector("#mp-game");
+        const top = board.getBoundingClientRect().top;
+        const sidebarRect = element.getBoundingClientRect(), gameRect = board.getBoundingClientRect();
+        const overflows = element.scrollHeight > element.clientHeight;
+        element.scrollTop = element.scrollHeight;
+        const bottomControl = document.querySelector("#mp-leave").getBoundingClientRect();
+        const metrics = {
+          topDifference: sidebarRect.top - gameRect.top,
+          bottomDifference: sidebarRect.bottom - gameRect.bottom,
+          horizontalOverflow: element.scrollWidth > element.clientWidth,
+          overflows, scrolled: element.scrollTop > 0,
+          gameStayedPut: board.getBoundingClientRect().top === top,
+          lastControlReachable: bottomControl.bottom <= sidebarRect.bottom
+        };
+        element.scrollTop = 0;
+        return metrics;
+      });
+      assert.equal(sidebar.topDifference, 0);
+      assert.equal(sidebar.bottomDifference, 0);
+      assert.equal(sidebar.horizontalOverflow, false);
+      if (viewport.height === 440) {
+        assert.equal(sidebar.overflows, true);
+        assert.equal(sidebar.scrolled, true);
+        assert.equal(sidebar.gameStayedPut, true);
+        assert.equal(sidebar.lastControlReachable, true);
+      }
+    }
+    await alice.setViewportSize(desktopViewport);
+    assert.equal(await bob.locator(".mp-sidebar").evaluate(element => getComputedStyle(element).overflowY), "visible");
+
     const squares = page => page.locator("#board .cell");
     // A partial sightline stays playable. A completed sightline is compared directly.
     const visibility = await alice.evaluate(() => {

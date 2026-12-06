@@ -32,6 +32,14 @@
   .layout:has(#mp-game:not([hidden])) {
     grid-template-columns:minmax(0, 1fr) clamp(290px, 32vw, 350px);
   }
+  #mp-game:not([hidden]) ~ .mp-sidebar {
+    /* The game panel sets the row height even when the sidebar overflows. */
+    contain:size;
+    align-self:stretch;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+    scrollbar-gutter:stable;
+  }
 }
 .mp-header { display:grid; justify-content:stretch; gap:5px; margin-bottom:8px }
 #mp-panel .mp-header h2 { font-size:clamp(23px, 3vw, 30px) }
