@@ -373,7 +373,10 @@ function mpOnState(s){
   if(old?.phase!=="finished")setStatus("Round ended.");
  }
  else if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
- if(!$("mp-game").hidden&&wasPlayable!==mpCanPlay())render();
+ if(!$("mp-game").hidden){
+  if(wasPlayable!==mpCanPlay())render();
+  else mpRenderHints();
+ }
  mpRenderRoom();
 }
 function mpOpen(create=false){
