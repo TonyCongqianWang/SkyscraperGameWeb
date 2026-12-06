@@ -18,7 +18,7 @@ const patch = (marker, replacement) => {
   multiplayer = replaceOnce(multiplayer, marker, replacement);
 };
 const body = '<body><div class="wrap">';
-patch(body, body + '<nav><a href="./">Singleplayer</a> · Multiplayer</nav>');
+patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Singleplayer</a></nav>');
 patch("</style>", () => css + "\n</style>");
 patch('<main class="panel game-panel">', '<main class="panel game-panel" id="mp-game" hidden>');
 patch('<aside class="panel controls">', '<aside class="panel controls" id="mp-original" hidden inert>');

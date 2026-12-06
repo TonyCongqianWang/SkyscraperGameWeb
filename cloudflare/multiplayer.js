@@ -1,10 +1,22 @@
 
 let mpSocket,mpState,mpRoom="",mpToken="",mpName="",mpRoundId=null,mpPending=false,mpConnected=false,mpOffset=0,mpGen=0,mpAttempts=0,mpRetry,mpPing,mpCreate=false,mpRejected=false;
+let mpDraft=null,mpCategories=null,mpCategoryError=false;
+const mpFirstNames=["Ada","Alex","Ari","Emmy","Fin","Ivy","Jules","Kai","Kit","Leo","Lou","Max","Milo","Nico","Nova","Remy","Robin","Sam","Sasha","Sky","Tess","Wren"];
+const mpTitles=["Architect","Builder","Cartographer","Climber","Crafter","Dreamer","Explorer","Gardener","Inventor","Maker","Mason","Navigator","Observer","Pilot","Planner","Ranger","Scribe","Surveyor","Thinker","Tinkerer","Weaver","Wizard"];
+
+function mpRandomName(){
+ const pick=values=>values[Math.floor(Math.random()*values.length)];
+ return pick(mpFirstNames)+" the "+pick(mpTitles);
+}
+
 const mpGet=k=>{try{return sessionStorage.getItem(k);}catch{return null;}};
 const mpPut=(k,v)=>{try{sessionStorage.setItem(k,v);}catch{}};
 const mpNow=()=>performance.now()+mpOffset;
 const mpKey=()=> "skyscraper.room."+mpRoom;
-const mpStatus=t=>{$("mp-status").textContent=t;};
+function mpStatus(text){
+ const status=$("mp-status");
+ if(status.textContent!==text)status.textContent=text;
+}
 function mpSend(m){if(mpSocket?.readyState!==1)return false;mpSocket.send(JSON.stringify(m));return true;}
 function mpResult(s=mpState){return s?.round?.results.find(x=>x.playerId===s.you);}
 function mpCanPlay(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.participants.includes(mpState.you)&&!mpResult()&&!mpPending;}
@@ -41,26 +53,83 @@ function mpApply(s){
  isInfeasible=evaluateState();stats=freshStatistics();stats.domainAssist=autoDomains;
  mpRoundId=s.round.id;mpPending=false;mpRejected=false;
  $("statistics").hidden=true;$("stats-toggle").setAttribute("aria-expanded","false");
- $("source-note").textContent=n+" × "+n+" · "+p.difficulty.replaceAll("_"," ")+" · "+(autoDomains?"Auto":"Manual")+" domains locked";
+ $("source-note").textContent=n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · "+(autoDomains?"Auto":"Manual")+" domains locked";
  closePicker();toggleHelp(false);mpRestore();$("mp-game").hidden=false;render();
  setStatus("Round started. Solve your own board!");
 }
-function mpSettings(){const [size,difficulty]=$("mp-category").value.split(":");return {size:Number(size),difficulty,autoDomains:$("mp-auto").checked};}
-function mpSettingsChanged(){if(mpState&&mpState.host===mpState.you&&mpState.phase==="lobby")mpSend({type:"settings",settings:mpSettings()});}
+const mpDifficultyLabel=key=>LEVELS.find(([id])=>id===key)?.[1]||key;
+
+function mpSettings(){
+ return {
+  size:Number($("mp-size").value),
+  difficulty:LEVELS[Number($("mp-difficulty").value)][0],
+  autoDomains:$("mp-auto").getAttribute("aria-checked")==="true"
+ };
+}
+
+function mpCanConfigure(){
+ return mpConnected&&mpState?.host===mpState?.you&&mpState?.phase==="lobby";
+}
+
+function mpSetAssist(on){
+ $("mp-auto").setAttribute("aria-checked",String(on));
+ $("mp-assist-value").textContent=on?"On":"Off";
+}
+
+function mpRenderSettings(){
+ const s=mpState,settings=mpDraft||s.settings;
+ const editable=mpCanConfigure();
+ const ready=mpCategories?.size>0;
+ const {size,difficulty,autoDomains}=settings;
+ const available=mpCategories?.has(size+":"+difficulty);
+ const sizeLabel=size+" × "+size,difficultyLabel=mpDifficultyLabel(difficulty);
+ $("mp-size").value=String(size);
+ $("mp-size").disabled=!editable||!ready;
+ $("mp-size").setAttribute("aria-valuetext",size+" by "+size);
+ $("mp-size-out").textContent=sizeLabel;
+ $("mp-difficulty").value=String(LEVELS.findIndex(([id])=>id===difficulty));
+ $("mp-difficulty").disabled=!editable||!ready;
+ $("mp-difficulty").setAttribute("aria-valuetext",difficultyLabel);
+ $("mp-difficulty-out").textContent=difficultyLabel;
+ const availability=$("mp-availability");
+ availability.hidden=!!available;
+ availability.textContent=mpCategoryError?"Puzzle availability could not be loaded."
+  :!mpCategories?"Loading puzzle availability…"
+  :!ready?"No multiplayer puzzles are available."
+  :"No puzzles for this size and difficulty.";
+ mpSetAssist(autoDomains);
+ $("mp-auto").disabled=!editable;
+ $("mp-start").hidden=s.host!==s.you||s.phase!=="lobby";
+ $("mp-start").disabled=!editable||!available;
+}
+
+function mpSettingsChanged(publish){
+ if(!mpCanConfigure())return;
+ mpDraft=mpSettings();
+ mpRenderSettings();
+ if(publish)mpSend({type:"settings",settings:mpDraft});
+}
+
+function mpPlayerRow(player,state){
+ const row=document.createElement("tr"), name=row.insertCell(), status=row.insertCell();
+ name.textContent=player.name+(player.id===state.you?" (you)":"");
+ if(player.id===state.host){
+  const role=document.createElement("span");
+  role.className="mp-player-role";role.textContent="Host";name.append(role);
+ }
+ status.className="mp-player-status"+(player.online?" online":"");
+ status.textContent=player.online?"Online":"Offline";
+ return row;
+}
+
 function mpRenderRoom(){
  const s=mpState;if(!s)return;
  $("mp-join").hidden=true;$("mp-room").hidden=false;$("mp-room-code").textContent=mpRoom;
  const host=s.host===s.you,lobby=s.phase==="lobby";
- $("mp-category").disabled=!host||!lobby||!mpConnected;$("mp-auto").disabled=!host||!lobby||!mpConnected;
- const category=s.settings.size+":"+s.settings.difficulty;
- if([...$("mp-category").options].some(o=>o.value===category))$("mp-category").value=category;
- $("mp-auto").checked=s.settings.autoDomains;
- $("mp-start").hidden=!host||!lobby;$("mp-start").disabled=!mpConnected||!$("mp-category").value;
+ mpRenderSettings();
  $("mp-end").hidden=!host||s.phase!=="running";$("mp-end").disabled=!mpConnected;
  $("mp-next").hidden=!host||s.phase!=="finished";$("mp-next").disabled=!mpConnected;
- $("mp-players").replaceChildren(...s.players.map(p=>{
-  const li=document.createElement("li");li.textContent=p.name+(p.id===s.you?" (you)":"")+(p.id===s.host?" · Host":"")+(p.online?"":" · Offline");return li;
- }));
+ $("mp-players").replaceChildren(...s.players.map(p=>mpPlayerRow(p,s)));
  const round=s.round;$("mp-ranking").hidden=!round;
  if(round){
   const ranked=round.results.map((r,i)=>[String(i+1),r.name+(r.playerId===s.you?" (you)":""),formatTime(Math.floor(r.elapsedMs/10)),"Finished"]);
@@ -69,13 +138,20 @@ function mpRenderRoom(){
    const p=s.players.find(x=>x.id===id);ranked.push(["—",(p?.name||"Player")+(id===s.you?" (you)":""),"—",s.phase==="finished"?"Did not finish":p?.online?"Playing":"Disconnected"]);
   }
   $("mp-count").textContent=round.results.length+" / "+round.participants.length+" finished";
-  $("mp-results").replaceChildren(...ranked.map(values=>{const tr=document.createElement("tr");for(const value of values){const td=document.createElement("td");td.textContent=value;tr.append(td);}return tr;}));
+  $("mp-results").replaceChildren(...ranked.map(values=>{
+   const row=document.createElement("tr");
+   for(const value of values)row.insertCell().textContent=value;
+   const status=row.lastElementChild;
+   status.className="mp-player-status"+(status.textContent==="Finished"?" finished":"");
+   return row;
+  }));
  }
  mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":s.phase==="finished"?"Round finished.":mpResult()?"Your solution was accepted.":"Round running.");
 }
 function mpOnState(s){
  const old=mpState;
  const wasPlayable=mpCanPlay();
+ if(old?.phase!==s.phase||s.host!==s.you)mpDraft=null;
  mpState=s;mpOffset=s.serverNow-performance.now();
  if(s.phase==="lobby"||s.phase==="countdown"){
   mpRoundId=null;mpPending=false;mpRejected=false;$("mp-game").hidden=true;
@@ -112,7 +188,7 @@ function mpOpen(create=false){
  };
  ws.onclose=e=>{
   if(gen!==mpGen)return;
-  clearInterval(mpPing);mpConnected=false;mpPending=false;
+  clearInterval(mpPing);mpConnected=false;mpPending=false;mpDraft=null;
   if(e.code===4004&&create){mpJoin(true);return;}
   if([1008,1009,4001,4003].includes(e.code)){mpState=null;mpRoundId=null;$("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-join").hidden=false;$("mp-room").hidden=true;mpStatus(e.reason||"Unable to join room");return;}
   if(mpState){mpRenderRoom();if(!$("mp-game").hidden)render();}
@@ -122,18 +198,33 @@ function mpOpen(create=false){
  ws.onerror=()=>{if(gen===mpGen)mpStatus("Connection failed; retrying…");};
 }
 function mpJoin(create){
- const name=$("mp-name").value.trim();
  const code=create?Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>v.toString(16).padStart(2,"0")).join(""):$("mp-code").value.trim().toLowerCase();
- if(!name||!/^[a-f0-9]{12}$/.test(code)){mpStatus("Enter a nickname and a valid room code.");return;}
+ if(!/^[a-f0-9]{12}$/.test(code)){mpStatus("Enter a valid room code.");return;}
  ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);
- mpAttempts=0;mpRoom=code;mpName=name;mpState=null;mpRoundId=null;mpPending=false;mpRejected=false;
+ mpAttempts=0;mpRoom=code;mpState=null;mpDraft=null;mpRoundId=null;mpPending=false;mpRejected=false;
  let stored;try{stored=JSON.parse(mpGet(mpKey())||"null");}catch{}
+ mpName=stored?.name||$("mp-name").value.trim()||mpRandomName();
+ $("mp-name").value=mpName;
  mpToken=stored?.token||crypto.randomUUID();$("mp-game").hidden=true;$("mp-ranking").hidden=true;mpOpen(create);
 }
 function mpStartup(){
  $("show-solution").hidden=true;$("domains").disabled=true;
+ $("mp-name").value=mpRandomName();
+ $("mp-reroll").onclick=()=>{
+  const current=$("mp-name").value;
+  let next;do{next=mpRandomName();}while(next===current);
+  $("mp-name").value=next;
+ };
  $("mp-create").onclick=()=>mpJoin(true);$("mp-connect").onclick=()=>mpJoin(false);
- $("mp-category").onchange=mpSettingsChanged;$("mp-auto").onchange=mpSettingsChanged;
+ $("mp-code").onkeydown=e=>{if(e.key==="Enter")mpJoin(false);};
+ for(const id of ["mp-size","mp-difficulty"]){
+  $(id).oninput=()=>mpSettingsChanged(false);
+  $(id).onchange=()=>mpSettingsChanged(true);
+ }
+ $("mp-auto").onclick=()=>{
+  mpSetAssist($("mp-auto").getAttribute("aria-checked")!=="true");
+  mpSettingsChanged(true);
+ };
  $("mp-start").onclick=()=>mpSend({type:"start",settings:mpSettings()});
  $("mp-end").onclick=()=>mpSend({type:"end"});$("mp-next").onclick=()=>mpSend({type:"next"});
  $("mp-invite").onclick=async()=>{const u=new URL(location.href);u.searchParams.set("room",mpRoom);try{await navigator.clipboard.writeText(u.href);mpStatus("Invite copied.");}catch{mpStatus("Share this URL: "+u.href);}};
@@ -141,7 +232,7 @@ function mpStartup(){
   mpSave();
   if(mpState?.phase==="lobby"&&mpState.host!==mpState.you)mpSend({type:"leave"});
   ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);
-  mpState=null;mpRoundId=null;mpConnected=false;mpPending=false;
+  mpState=null;mpDraft=null;mpRoundId=null;mpConnected=false;mpPending=false;
   $("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-room").hidden=true;$("mp-join").hidden=false;
   const u=new URL(location.href);u.searchParams.delete("room");window.history.replaceState(null,"",u);mpStatus("Left room. Enter its code to reconnect.");
  };
@@ -151,10 +242,12 @@ function mpStartup(){
   if(saved?.name){$("mp-name").value=saved.name;mpJoin(false);}
  }
  fetch("/api/puzzles",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
-  $("mp-category").replaceChildren(...data.categories.map(c=>{const o=document.createElement("option");o.value=c.size+":"+c.difficulty;o.textContent=c.size+" × "+c.size+" · "+c.difficulty.replaceAll("_"," ");return o;}));
-  if(mpState)mpRenderRoom();
-  if(!$("mp-category").value)mpStatus("No puzzles loaded. Ask the administrator to import the puzzle bank.");
- }).catch(()=>mpStatus("Cannot load puzzle categories. Check Cloudflare configuration."));
+  mpCategories=new Set(data.categories.map(c=>c.size+":"+c.difficulty));
+  if(mpState)mpRenderSettings();
+ }).catch(()=>{
+  mpCategoryError=true;
+  if(mpState)mpRenderSettings();
+ });
  setInterval(()=>{
   if(mpState?.phase==="countdown"&&mpConnected){const left=Math.max(0,Math.ceil((mpState.round.revealAt-mpNow())/1000));mpStatus(left?"Starting in "+left+"…":"Starting…");}
   $("mp-clock").textContent=mpState?.phase==="running"&&!mpResult()?"Time: "+formatTime(mpElapsed()):"";

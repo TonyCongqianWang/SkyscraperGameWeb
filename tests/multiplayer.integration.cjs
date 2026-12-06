@@ -212,16 +212,33 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     for (const page of [alice, bob]) page.on("pageerror", error => errors.push(error.message));
     const game = worker.url + "/multiplayer.html";
     await alice.goto(game);
+    const generated = await alice.locator("#mp-name").inputValue();
+    assert.match(generated, /^[A-Z][a-z]+ the [A-Z][a-z]+$/);
+    await alice.getByRole("button", {name: "Generate another nickname"}).click();
+    assert.notEqual(await alice.locator("#mp-name").inputValue(), generated);
     await alice.locator("#mp-name").fill("Alice");
     await alice.locator("#mp-create").click();
     await alice.locator("#mp-room-code").waitFor();
     await bob.goto(alice.url());
-    await bob.locator("#mp-name").fill("Bob");
+    await bob.locator("#mp-name").fill("");
     await bob.locator("#mp-connect").click();
-    await alice.locator("#mp-players li").filter({hasText: "Bob"}).waitFor();
-    await alice.locator('#mp-category option[value="4:easy"]').waitFor({state: "attached"});
-    await alice.locator("#mp-category").selectOption("4:easy");
-    assert.equal(await bob.locator("#mp-auto").isEnabled(), false);
+    await bob.locator("#mp-room-code").waitFor();
+    const bobName = await bob.evaluate(() => mpState.players.find(player => player.id === mpState.you).name);
+    assert.match(bobName, /^[A-Z][a-z]+ the [A-Z][a-z]+$/);
+    await alice.getByRole("table", {name: "Players"}).getByRole("row").filter({hasText: bobName}).waitFor();
+    await alice.locator("#mp-size:enabled").waitFor();
+    assert.equal(await alice.locator("#mp-start").isEnabled(), false);
+    await alice.locator("#mp-size").press("Home");
+    assert.equal(await alice.locator("#mp-size-out").innerText(), "4 × 4");
+    await alice.locator("#mp-difficulty").press("Home");
+    assert.equal(await alice.locator("#mp-difficulty-out").innerText(), "Very easy");
+    assert.equal(await alice.locator("#mp-start").isEnabled(), false);
+    await alice.locator("#mp-difficulty").press("ArrowRight");
+    assert.equal(await alice.locator("#mp-difficulty-out").innerText(), "Easy");
+    await bob.locator("#mp-difficulty-out").filter({hasText: /^Easy$/}).waitFor();
+    assert.equal(await bob.locator("#mp-size").isEnabled(), false);
+    assert.equal(await bob.locator("#mp-difficulty").isEnabled(), false);
+    assert.equal(await bob.getByRole("switch", {name: "Domain assist"}).isEnabled(), false);
     assert.equal(await bob.locator("#mp-start").isVisible(), false);
     await alice.locator("#mp-start").click();
     await alice.locator("#mp-status").filter({hasText: /Get ready|Starting/}).waitFor();
@@ -278,12 +295,15 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await squares(bob).nth(i).dblclick();
       await bob.locator("#picker-pad button").getByText(canonical[i], {exact: true}).tap();
     }
-    await alice.locator("#mp-results tr").filter({hasText: /Bob.*Finished/}).waitFor();
+    await alice.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*Finished")}).waitFor();
     assert.deepEqual(await alice.locator("#mp-results tr").allTextContents(),
       (await bob.locator("#mp-results tr").allTextContents()).map(row =>
-        row.replace("Bob (you)", "Bob").replace("Alice", "Alice (you)")));
+        row.replace(bobName + " (you)", bobName).replace("Alice", "Alice (you)")));
     await alice.locator("#mp-next").click();
-    await alice.locator("#mp-auto").check();
+    const assist = alice.getByRole("switch", {name: "Domain assist"});
+    await assist.press("Space");
+    assert.equal(await assist.getAttribute("aria-checked"), "true");
+    await bob.getByRole("switch", {name: "Domain assist", checked: true}).waitFor();
     await alice.locator("#mp-start").click();
     await bob.locator("#mp-game").waitFor();
     assert.equal(await bob.locator("#domains").innerText(), "Domains: Auto");

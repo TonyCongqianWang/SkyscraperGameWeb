@@ -72,6 +72,6 @@
     ]
   },
   "build": {
-    "command": "node cloudflare/check-build-branch.mjs"
+    "command": "node cloudflare/build.mjs"
   }
 }

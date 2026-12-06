@@ -23,14 +23,13 @@ Use these settings for the repository connection.
 | Root directory | Repository root (`/`) |
 | Build command | `node cloudflare/build.mjs` |
 | Deploy command | `npx wrangler deploy` |
-| Branch control → Enable Preview Builds | Off while previews are deployed manually |
+| Branch control → Enable Preview Builds | On when using the isolated Preview configuration |
+| Preview command | `npx wrangler preview` |
 
-Wrangler is pinned in the lockfile. The Wrangler custom build hook rejects
-non-`main` Workers Builds invocations as a second safeguard against legacy
-branch builds. Run a manual Preview for a feature branch. To adopt automatic
-Previews later, configure the branch settings to use `npx wrangler preview`
-with isolated bindings, then remove the guard. Use the existing Worker
-throughout. Verify the dashboard settings before merging the change to `main`.
+Wrangler is pinned in the lockfile. Its custom build command generates the
+static files even when Workers Builds runs only the deploy or Preview
+command. The Preview configuration points to a separate D1 database and
+isolated room storage. Production deploys through the `main` branch.
 
 ## D1 setup and puzzle updates
 
@@ -96,7 +95,7 @@ Builds after approval and after applying the production D1 migration.
 
 ## Room behavior and free-tier usage
 
-The host needs to reconnect to regain room control after disconnecting. Rooms
+Players get an editable nickname when they open multiplayer. The host needs to reconnect to regain room control after disconnecting. Rooms
 admit up to 24 players, and the online roster freezes when the countdown
 starts. A reload in the same tab usually recovers the player's board,
 credentials and official round start. If session storage is cleared, that
