@@ -34,7 +34,45 @@ test("Cloudflare build leaves original intact and generates syntactically valid 
  const html=fs.readFileSync(path.join(root,"cloudflare/dist/multiplayer.html"),"utf8");
  assert.ok(html.includes('id="mp-ranking"'));
  assert.ok(html.includes("mpStartup();"));
+ for(const kind of ["reveals","checks"]){
+  assert.ok(html.includes('id="mp-'+kind+'-range" type="range" min="0" max="15" step="1" value="0"'));
+  assert.ok(html.includes('id="stat-'+kind+'">0</dd>'));
+ }
+ assert.ok(!html.includes('id="stat-solution"'));
+ assert.ok(!html.includes('id="stat-domains"'));
+ const landing=fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8");
+ assert.ok(landing.includes('id="stat-solution"'));
+ assert.ok(landing.includes('id="stat-domains"'));
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(m[1]));
  assert.ok(fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8").includes("Play multiplayer"));
  assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["index.html","multiplayer.html"]);
+});
+
+test("hint limits, private receipts, and independent player budgets",async()=>{
+ const {validHintLimit,consumeHint,roomView}=await import("../cloudflare/validation.mjs");
+ for(const v of [0,1,15,999])assert.equal(validHintLimit(v),true);
+ for(const v of [-1,1000,1.5,"1",null])assert.equal(validHintLimit(v),false);
+ const settings={reveals:1,checks:2};
+ const round={id:"r",participants:["a","b"],puzzle:{size:4,difficulty:"easy",clues:"0000000000000000",givens:"1000000000000000",solution:"1234234134124123"},results:[],hints:{}};
+ const room={host:"a",phase:"running",settings,players:[{id:"a",name:"A"},{id:"b",name:"B"}],round};
+ const use=(player,kind,index,value)=>consumeHint(round,player,settings,{kind,index,value});
+ assert.equal(use("a","check",0,1),null);
+ assert.equal(use("a","check",1,0),null);
+ assert.equal(use("a","reveal",16),null);
+ round.hints.a=use("a","check",1,3);
+ assert.deepEqual(round.hints.a,{reveal:1,check:1,last:{seq:1,kind:"check",index:1,value:3,correct:false}});
+ round.hints.a=use("a","check",1,2);
+ assert.equal(round.hints.a.last.correct,true);
+ assert.equal(use("a","check",1,2),null);
+ round.hints.a=use("a","reveal",2);
+ assert.equal(round.hints.a.last.value,3);
+ assert.equal(round.hints.a.reveal,0);
+ assert.equal(use("a","reveal",3),null);
+ const viewA=roomView(room,"a",new Set(),0),viewB=roomView(room,"b",new Set(),0);
+ assert.deepEqual(viewA.round.hints,{reveal:0,check:0});
+ assert.deepEqual(viewB.round.hints,{reveal:1,check:2});
+ assert.deepEqual(roomView(room,"a",new Set(),0,true).round.hints,round.hints.a);
+ assert.deepEqual(roomView(room,"b",new Set(),0,true).round.hints,{reveal:1,check:2});
+ assert.equal(viewA.round.puzzle.solution,undefined);
+ assert.equal(consumeHint(round,"b",{}, {kind:"reveal",index:1}),null);
 });

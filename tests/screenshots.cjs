@@ -124,7 +124,7 @@ fs.mkdirSync(output, { recursive: true });
         const beforeGrid=await page.locator('#board .cell').allTextContents();
         await page.locator('#puzzle').fill('v1:5:easy:demo');
         await page.locator('#load').click();
-        await page.waitForFunction(() => document.querySelector('#load').textContent.startsWith('Undo load'));
+        await page.waitForFunction(() => document.querySelector('#load').textContent.startsWith('Undo import'));
         await page.locator('#load').click();
         const restored=await page.locator('#board .cell').allTextContents();
         if (JSON.stringify(beforeGrid)!==JSON.stringify(restored))

@@ -20,6 +20,10 @@ const patch = (marker, replacement) => {
 const body = '<body><div class="wrap">';
 patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Singleplayer</a></nav>');
 patch("</style>", () => css + "\n</style>");
+patch('<button id="stats-toggle"', '<div class="mp-hint-actions"><button id="mp-reveal" type="button" disabled>Reveal (0)</button><button id="mp-check" type="button" disabled>Check (0)</button></div><button id="stats-toggle"');
+patch('e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText);',
+  'const wrong=mpIsWrong(i);if(wrong)e.classList.add("mp-wrong");e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText+(wrong?" incorrect assignment":""));');
+patch('if(invalid&&move&&move.type!=="solution")', 'if(invalid&&move&&move.type!=="solution"&&move.type!=="reveal")');
 patch('<main class="panel game-panel">', '<main class="panel game-panel" id="mp-game" hidden>');
 patch('<aside class="panel controls">', '<aside class="panel controls" id="mp-original" hidden inert>');
 patch("</aside></div><footer>", () => "</aside>" + lobby + "</div><footer>");
@@ -32,6 +36,12 @@ for (const name of ["showSolution", "startLocal", "start", "loadById", "load", "
 patch(/function elapsedCentiseconds\(\)\s*\{[^}]*\}/g,
   "function elapsedCentiseconds(){return mpElapsed();}");
 patch("if(solved)freezeStatistics();", "if(solved)mpSubmit();");
+patch('<dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">No</dd>',
+  '<dt>Reveals used</dt><dd id="stat-reveals">0</dd><dt>Checks used</dt><dd id="stat-checks">0</dd>');
+patch('$("stat-solution").textContent=stats.solutionPeeked?"Yes":"No";',
+  '$("stat-reveals").textContent=mpHintUses("reveal");');
+patch('$("stat-domains").textContent=stats.domainAssist?"Yes":"No";',
+  '$("stat-checks").textContent=mpHintUses("check");');
 
 // Full and Light use the shared singleplayer engine. Only unassisted
 // multiplayer replaces its deductions with direct rule checks.
@@ -75,7 +85,7 @@ patch('const locked=!$("statistics").hidden;',
 patch('id==="show-solution"&&!solutionKnown', 'id==="show-solution"||id==="domains"');
 patch('id==="pencil"&&autoDomains);', 'id==="pencil"&&mpPencilLocked())||(id==="undo"&&!!mpCooldown);');
 patch('$("pencil").setAttribute("aria-pressed",String(pencilMode));',
-  '$("pencil").hidden=autoDomains;$("pencil").setAttribute("aria-pressed",String(pencilMode));');
+  '$("pencil").hidden=autoDomains;$("pencil").setAttribute("aria-pressed",String(pencilMode));mpRenderHints();');
 patch("updateAvailability();beginStartup();", () => client + "\nmpStartup();");
 
 const landing = replaceOnce(original, body,

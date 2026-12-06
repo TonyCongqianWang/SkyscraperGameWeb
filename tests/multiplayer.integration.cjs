@@ -116,6 +116,8 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const room = code();
     const host = await login(room, "Host", true);
     const hostLobby = await host.read(phase("lobby"));
+    assert.equal(hostLobby.settings.reveals, 0);
+    assert.equal(hostLobby.settings.checks, 0);
     const guest = await login(room, "Guest", false);
     const guestLobby = await guest.read(phase("lobby"));
     assert.equal(guestLobby.host, hostLobby.you);
@@ -142,7 +144,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     rejoined.send({type: "start", settings});
     assert.ok(await rejoined.read(failed("Only the host"), mark));
 
-    host.send({type: "start", settings});
+    mark = host.mark();
+    host.send({type: "settings", settings: {...settings, reveals: 1000}});
+    assert.ok(await host.read(failed("Invalid round settings"), mark));
+    host.send({type: "start", settings: {...settings, reveals: 1, checks: 2}});
     const countdown = await rejoined.read(phase("countdown"));
     assert.equal(countdown.settings.domainAssist, "full");
     assert.equal(countdown.settings.deadEndDetection, true);
@@ -154,8 +159,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     mark = host.mark();
     host.send({type: "settings", settings: {...settings, autoDomains: false}});
     host.send({type: "submit", roundId: countdown.round.id, grid: solution});
+    host.send({type: "hint", roundId: countdown.round.id, kind: "reveal", index: 0});
     assert.ok(await host.read(failed("Only the host"), mark));
     assert.ok(await host.read(failed("Round is not running"), mark));
+    assert.ok(await host.read(failed("Hints are unavailable"), mark));
 
     const [active, guestActive] = await Promise.all([host.read(phase("running")), rejoined.read(phase("running"))]);
     const roundId = active.round.id;
@@ -165,11 +172,31 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.deepEqual(active.round.puzzle, guestActive.round.puzzle);
     assert.deepEqual(active.round.puzzle, {...puzzle, clues: [...puzzle.clues].map(Number), givens: [...puzzle.givens].map(Number)});
 
+    assert.deepEqual(active.round.hints, {reveal: 1, check: 2});
+    const guestMark = rejoined.mark();
+    mark = host.mark();
+    host.send({type: "hint", roundId, kind: "check", index: 0, value: 2});
+    const checked = await host.read(m => m.type === "hint" && m.hints?.last?.seq === 1, mark);
+    assert.deepEqual(Object.keys(checked).sort(), ["hints", "roundId", "type"]);
+    assert.deepEqual(checked.hints, {reveal: 1, check: 1,
+      last: {seq: 1, kind: "check", index: 0, value: 2, correct: false}});
+    host.send({type: "hint", roundId, kind: "reveal", index: 2}); // given
+    assert.ok(await host.read(failed("Invalid hint"), mark));
+    host.send({type: "hint", roundId, kind: "reveal", index: 1});
+    const revealed = await host.read(m => m.type === "hint" && m.hints?.last?.seq === 2, mark);
+    assert.deepEqual(revealed.hints, {reveal: 0, check: 1,
+      last: {seq: 2, kind: "reveal", index: 1, value: 2}});
+    mark = host.mark();
+    host.send({type: "hint", roundId, kind: "reveal", index: 0});
+    assert.ok(await host.read(failed("no uses remaining"), mark));
+    assert.ok(rejoined.messages.slice(guestMark).every(m => m.type !== "hint" && !m.round?.hints?.last));
     host.send({type: "submit", roundId, grid: solution.toReversed()});
     assert.ok(await host.read(m => m.type === "submission" && m.accepted === false));
     host.send({type: "submit", roundId, grid: solution, elapsedMs: -5000});
     const [first, guestFirst] = await Promise.all([host.read(resultCount(1)), rejoined.read(resultCount(1))]);
     assert.deepEqual(first.round.results, guestFirst.round.results);
+    assert.deepEqual(guestFirst.round.hints, {reveal: 1, check: 2});
+    assert.deepEqual(first.round.hints, {reveal: 0, check: 1});
     assert.equal(first.round.results[0].elapsedMs, first.round.results[0].finishedAt - active.round.startAt);
     assert.ok(first.round.results[0].elapsedMs >= 0);
     mark = host.mark();
@@ -190,7 +217,8 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const restored = await login(room, "Host", false, host.token);
     const restoredGuest = await login(room, "Guest", false, guest.token);
     const restoredRound = (await restored.read(phase("finished"))).round;
-    assert.deepEqual(restoredRound, finished.round);
+    assert.deepEqual(restoredRound.hints, revealed.hints);
+    assert.deepEqual({...restoredRound, hints: {reveal: 0, check: 1}}, finished.round);
     restored.socket.send("ping");
     assert.ok(await restored.read(m => m === "pong"));
     mark = restored.mark();
@@ -203,6 +231,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(second.settings.deadEndDetection, true);
     assert.equal(second.round.participants.length, 2);
     assert.equal(second.round.results.length, 0);
+    assert.deepEqual(second.round.hints, {reveal: 0, check: 0});
     restoredGuest.send({type: "submit", roundId, grid: solution});
     assert.ok(await restoredGuest.read(failed("Not a participant")));
   });
@@ -240,6 +269,17 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.match(bobName, /^[A-Z][a-z]+ the [A-Z][a-z]+$/);
     await alice.getByRole("table", {name: "Players"}).getByRole("row").filter({hasText: bobName}).waitFor();
     await alice.locator("#mp-size:enabled").waitFor();
+    for(const kind of ["reveals","checks"]){
+      const slider=alice.locator("#mp-"+kind+"-range"),field=alice.locator("#mp-"+kind);
+      assert.equal(await slider.getAttribute("min"), "0");
+      assert.equal(await slider.inputValue(), "0");
+      assert.equal(await field.inputValue(), "0");
+      await slider.press("ArrowRight");
+      assert.equal(await field.inputValue(), "1");
+      await slider.press("Home");
+      assert.equal(await field.inputValue(), "0");
+      assert.equal(await bob.locator("#mp-"+kind+"-range").isEnabled(), false);
+    }
     assert.equal(await alice.locator("#mp-start").isEnabled(), false);
     await alice.locator("#mp-size").press("Home");
     assert.equal(await alice.locator("#mp-size-out").innerText(), "4 × 4");
@@ -265,6 +305,12 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       assert.equal(await page.locator("#pencil").isVisible(), true);
       assert.equal(await page.locator("#show-solution").isVisible(), false);
       assert.equal(await page.locator("#load").isVisible(), false);
+      for(const kind of ["reveal","check"])assert.equal(await page.locator("#mp-"+kind).isEnabled(), false);
+      await page.locator("#stats-toggle").click();
+      assert.equal(await page.locator("#stat-reveals").innerText(), "0");
+      assert.equal(await page.locator("#stat-checks").innerText(), "0");
+      assert.equal(await page.locator("#stat-solution,#stat-domains").count(), 0);
+      await page.locator("#stats-close").click();
       const layout = await page.evaluate(() => {
         const rect = id => document.getElementById(id).getBoundingClientRect();
         const game = rect("mp-game"), ranking = rect("mp-ranking"), settings = rect("mp-panel");
@@ -397,6 +443,14 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const detection = alice.getByRole("switch", {name: "Dead-end detection"});
     await detection.click();
     await bob.getByRole("switch", {name: "Dead-end detection", checked: false}).waitFor();
+    await alice.locator("#mp-reveals-range").press("ArrowRight");
+    await alice.locator("#mp-checks").fill("999");
+    await alice.locator("#mp-checks").press("Tab");
+    assert.equal(await alice.locator("#mp-checks-range").inputValue(), "15");
+    await alice.locator("#mp-checks-range").press("Home");
+    assert.equal(await alice.locator("#mp-checks").inputValue(), "0");
+    await alice.locator("#mp-checks-range").press("ArrowRight");
+    await bob.waitForFunction(()=>mpState.settings.reveals===1&&mpState.settings.checks===1);
     await alice.locator("#mp-start").click();
     await alice.locator("#mp-game").waitFor();
     await bob.locator("#mp-game").waitFor();
@@ -417,6 +471,29 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await bob.locator("#picker-pad button").getByText("2", {exact: true}).tap();
     assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 2/);
 
+    await squares(alice).nth(0).click();
+    await alice.locator("#mp-check").click();
+    await alice.locator("#mp-check").filter({hasText:"Check (0)"}).waitFor();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /incorrect assignment/);
+    await alice.locator("#mp-reveal").click();
+    await alice.locator("#mp-reveal").filter({hasText:"Reveal (0)"}).waitFor();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+    await alice.locator("#undo").click();
+    await alice.locator("#stats-toggle").click();
+    assert.equal(await alice.locator("#stat-reveals").innerText(), "1");
+    assert.equal(await alice.locator("#stat-checks").innerText(), "1");
+    await alice.locator("#stats-close").click();
+    await alice.reload();
+    await alice.locator("#mp-game").waitFor();
+    await alice.locator("#stats-toggle").click();
+    assert.equal(await alice.locator("#stat-reveals").innerText(), "1");
+    assert.equal(await alice.locator("#stat-checks").innerText(), "1");
+    await alice.locator("#stats-close").click();
+    await bob.locator("#stats-toggle").click();
+    assert.equal(await bob.locator("#stat-reveals").innerText(), "0");
+    assert.equal(await bob.locator("#stat-checks").innerText(), "0");
+    await bob.locator("#stats-close").click();
+
     await alice.locator("#mp-end").click();
     await alice.locator("#mp-next").click();
     await alice.getByRole("radio", {name: "Light"}).check();
@@ -426,6 +503,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await alice.locator("#mp-start").click();
     await bob.locator("#mp-game").waitFor();
     await alice.locator("#mp-game").waitFor();
+    await alice.locator("#stats-toggle").click();
+    assert.equal(await alice.locator("#stat-reveals").innerText(), "0");
+    assert.equal(await alice.locator("#stat-checks").innerText(), "0");
+    await alice.locator("#stats-close").click();
     const lightPencil = bob.locator("#pencil");
     assert.equal(await lightPencil.isEnabled(), true);
     assert.equal(await bob.locator(".domain-digit").first().innerText(), "");

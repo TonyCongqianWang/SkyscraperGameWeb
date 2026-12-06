@@ -85,6 +85,8 @@ a{color:#805115}
 .controls p{margin:0;line-height:1.35}
 .controls textarea{min-height:48px;resize:vertical}
 .controls .primary{margin-top:3px}
+.puzzle-io-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.puzzle-io-buttons .primary{margin-top:0;min-width:0}
 footer{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;margin:auto 0 0;padding-top:9px;line-height:1.4}
 footer>a{white-space:nowrap}
 .statistics{position:absolute;z-index:10;top:75px;right:19px;width:min(240px,calc(100% - 38px));padding:12px 14px;border:1px solid #c9ac7d;border-radius:12px;background:#fff9ed;box-shadow:0 8px 28px #61452335}
@@ -200,7 +202,7 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 <p id="availability" class="sub" role="status">Loading curated puzzle availability…</p>
 <button id="new" class="primary">New curated puzzle</button><div id="local-controls" hidden><label for="clue">Visibility clues <output id="clueOut">85%</output></label><input id="clue" type="range" min="30" max="100" step="5" value="85"><label for="filled">Given cells <output id="filledOut">30%</output></label><input id="filled" type="range" min="0" max="75" step="5" value="30"><button id="local-new" class="primary">Generate local puzzle</button><button id="retry" type="button">Retry curated puzzle</button></div>
 
-<h3>Load puzzle</h3><textarea id="puzzle" rows="3" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><button id="load">Load puzzle</button><button id="copy">Copy puzzle</button>
+<h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div>
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
 <script>
@@ -241,13 +243,13 @@ function capturePuzzle(){
 function confirmLoad(){
  if(loadTimer!==null){clearInterval(loadTimer);loadTimer=null;}
  loadBackup=null;loadDeadline=0;
- $("load").textContent="Load puzzle";
+ $("load").textContent="Import";
 }
 function refreshLoadCountdown(){
  if(!loadBackup)return;
  const remaining=Math.ceil((loadDeadline-performance.now())/1000);
  if(remaining<=0){confirmLoad();return;}
- $("load").textContent="Undo load ("+remaining+")";
+ $("load").textContent="Undo import ("+remaining+")";
 }
 function armLoadUndo(snapshot){
  confirmLoad();

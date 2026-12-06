@@ -1,17 +1,19 @@
 import {DurableObject} from "cloudflare:workers";
 import {handleApi, LEVELS, json} from "./api.mjs";
-import {matchesSolution, roomView} from "./validation.mjs";
+import {matchesSolution, roomView, validHintLimit, consumeHint, hintView} from "./validation.mjs";
 
 const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
 const JOIN_TIMEOUT = 15_000;
 const MAX_PLAYERS = 24;
 const assistModes = ["off", "light", "full"];
-const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true};
+const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true, reveals: 0, checks: 0};
 const validSettings = s => s && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
   LEVELS.includes(s.difficulty) &&
   (s.domainAssist === undefined ? typeof s.autoDomains === "boolean" : assistModes.includes(s.domainAssist)) &&
-  (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean");
+  (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean") &&
+  (s.reveals === undefined || validHintLimit(s.reveals)) &&
+  (s.checks === undefined || validHintLimit(s.checks));
 const validToken = t => typeof t === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(t);
 function nameFor(value) {
@@ -191,7 +193,10 @@ export class GameRoom extends DurableObject {
       }
     }
     ws.serializeAttachment({playerId: player.id});
-    this.broadcast();
+    // A joining/reconnecting player can recover its last committed receipt.
+    // Other sockets receive the ordinary state, without hint results.
+    send(ws, roomView(this.room, player.id, this.online(), Date.now(), true));
+    this.broadcast(ws);
   }
 
   async action(ws, message, playerId, receivedAt) {
@@ -212,10 +217,25 @@ export class GameRoom extends DurableObject {
         const domainAssist = message.settings.domainAssist ?? (autoDomains ? "full" : "off");
         room.settings = {
           size, difficulty, domainAssist, autoDomains: domainAssist === "full",
-          deadEndDetection: domainAssist !== "off" || deadEndDetection !== false
+          deadEndDetection: domainAssist !== "off" || deadEndDetection !== false,
+          reveals: message.settings.reveals ?? 0, checks: message.settings.checks ?? 0
         };
         if (message.type === "start") await this.startRound(room, ws);
         break;
+      }
+      case "hint": {
+        if (!round || message.roundId !== round.id || !round.participants.includes(playerId) ||
+            room.phase !== "running" || receivedAt < round.startAt || receivedAt >= room.deadline ||
+            round.results.some(result => result.playerId === playerId)) {
+          throw new RoomError("Hints are unavailable");
+        }
+        const next = consumeHint(round, playerId, room.settings, message);
+        if (!next) throw new RoomError("Invalid hint or no uses remaining");
+        (round.hints ??= {})[playerId] = next;
+        await this.save(room);
+        // Only the requesting player receives the result and updated allowance.
+        send(ws, {type: "hint", roundId: round.id, hints: hintView(round, playerId, room.settings, true)});
+        return;
       }
       case "submit": {
         if (!round || message.roundId !== round.id || !round.participants.includes(playerId)) {
@@ -281,7 +301,7 @@ export class GameRoom extends DurableObject {
     room.phase = "countdown";
     room.deadline = Date.now() + 3000;
     room.round = {
-      id: crypto.randomUUID(), revealAt: room.deadline, startAt: null, puzzle, results: [],
+      id: crypto.randomUUID(), revealAt: room.deadline, startAt: null, puzzle, results: [], hints: {},
       participants: room.players.filter(p => online.has(p.id)).map(p => p.id)
     };
   }
