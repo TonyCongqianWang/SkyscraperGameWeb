@@ -1,0 +1,7 @@
+#mp-panel input:not([type=checkbox]),#mp-panel select{width:100%;margin:4px 0 12px;padding:8px;font:inherit;color:inherit;background:transparent;border:1px solid currentColor}
+#mp-panel select option{color:#111;background:#fff}#mp-panel input[type=checkbox]{width:auto;margin-right:6px}
+#mp-panel ul{padding-left:20px;overflow-wrap:anywhere}
+.mp-ranking{grid-column:1/-1;min-width:0}.mp-ranking table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mp-ranking th,.mp-ranking td{padding:8px;text-align:left;border-bottom:1px solid #8885;overflow-wrap:anywhere}
+.mp-ranking th:last-child,.mp-ranking td:last-child{text-align:right}
+#mp-original[hidden],#mp-game[hidden],#mp-ranking[hidden],#mp-panel [hidden],#show-solution,#puzzle-id{display:none!important}

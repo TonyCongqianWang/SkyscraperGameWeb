@@ -1,0 +1,27 @@
+import {readFile,mkdir,writeFile,rm} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {dirname,join} from "node:path";
+const dir=dirname(fileURLToPath(import.meta.url)), root=join(dir,".."), dist=join(dir,"dist");
+let html=await readFile(join(root,"index.html"),"utf8");
+const original=html;
+function patch(old,next){if(html.split(old).length!==2)throw Error("Changed build hook: "+old);html=html.replace(old,()=>next);}
+patch("</style>",await readFile(join(dir,"multiplayer.css"),"utf8")+"\n</style>");
+patch('<body><div class="wrap">','<body><div class="wrap"><nav><a href="./">Singleplayer</a> · Multiplayer</nav>');
+patch('<main class="panel game-panel">','<main class="panel game-panel" id="mp-game" hidden>');
+patch('<aside class="panel controls">','<aside class="panel controls" id="mp-original" hidden>');
+patch('</aside></div><footer>','</aside>'+await readFile(join(dir,"lobby.html"),"utf8")+'</div><footer>');
+patch('function elapsedCentiseconds(){return stats.frozen?stats.elapsedCs:Math.floor((performance.now()-stats.startedAt)/10)}','function elapsedCentiseconds(){return mpElapsed();}');
+patch('function setCell(value){','function setCell(value){if(!mpCanPlay())return;');
+patch('if(solved)freezeStatistics();','if(solved)mpSubmit();');
+patch('function showSolution(){','function showSolution(){return;');
+patch('function openPicker(i){','function openPicker(i){if(!mpCanPlay())return;');
+patch('const locked=!$("statistics").hidden;','const locked=!$("statistics").hidden||!mpCanPlay();');
+patch('$(id).disabled=locked||(id==="show-solution"&&!solutionKnown)||(id==="pencil"&&autoDomains);','$(id).disabled=locked||id==="show-solution"||id==="domains"||(id==="pencil"&&autoDomains);');
+patch('$("domains").onclick=()=>{confirmLoad();autoDomains=!autoDomains;', '$("domains").onclick=()=>{return;autoDomains=!autoDomains;');
+patch('$("undo").onclick=()=>{confirmLoad();','$("undo").onclick=()=>{if(!mpCanPlay())return;confirmLoad();');
+patch('updateAvailability();beginStartup();',await readFile(join(dir,"multiplayer.js"),"utf8")+"\nmpStartup();");
+await rm(dist,{recursive:true,force:true});await mkdir(dist,{recursive:true});
+await writeFile(join(dist,"multiplayer.html"),html);
+const landing=original.replace('<body><div class="wrap">','<body><div class="wrap"><nav style="padding:8px 0"><a href="./multiplayer.html">Play multiplayer →</a></nav>');
+if(landing===original)throw Error("Changed landing hook");
+await writeFile(join(dist,"index.html"),landing);
