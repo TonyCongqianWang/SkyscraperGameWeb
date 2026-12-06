@@ -253,6 +253,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await bob.locator("#mp-difficulty").isEnabled(), false);
     assert.equal(await bob.getByRole("radio", {name: "Off"}).isEnabled(), false);
     assert.equal(await bob.locator("#mp-start").isVisible(), false);
+    assert.equal(await alice.locator("#mp-ranking").isVisible(), false);
     await alice.locator("#mp-start").click();
     await alice.locator("#mp-status").filter({hasText: /Get ready|Starting/}).waitFor();
     assert.equal(await alice.locator("#board .cell").count(), 0);
@@ -264,15 +265,27 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       assert.equal(await page.locator("#pencil").isVisible(), true);
       assert.equal(await page.locator("#show-solution").isVisible(), false);
       assert.equal(await page.locator("#load").isVisible(), false);
-      const layout = await page.evaluate(() => ({
-        width: innerWidth, scroll: document.documentElement.scrollWidth,
-        columns: getComputedStyle(document.querySelector(".layout")).gridTemplateColumns.split(" ").length,
-        gameBottom: document.querySelector("#mp-game").getBoundingClientRect().bottom,
-        rankingTop: document.querySelector("#mp-ranking").getBoundingClientRect().top
-      }));
+      const layout = await page.evaluate(() => {
+        const rect = id => document.getElementById(id).getBoundingClientRect();
+        const game = rect("mp-game"), ranking = rect("mp-ranking"), settings = rect("mp-panel");
+        return {
+          width: innerWidth, scroll: document.documentElement.scrollWidth,
+          columns: getComputedStyle(document.querySelector(".layout")).gridTemplateColumns.split(" ").length,
+          gameRight: game.right, gameTop: game.top, gameBottom: game.bottom,
+          rankingTop: ranking.top, rankingLeft: ranking.left, rankingBottom: ranking.bottom,
+          settingsLeft: settings.left, settingsTop: settings.top
+        };
+      });
       assert.ok(layout.scroll <= layout.width);
       assert.equal(layout.columns, page === alice ? 2 : 1);
-      assert.ok(layout.rankingTop >= layout.gameBottom);
+      assert.ok(layout.rankingBottom < layout.settingsTop);
+      assert.equal(layout.rankingLeft, layout.settingsLeft);
+      if (page === alice) {
+        assert.ok(layout.rankingLeft > layout.gameRight);
+        assert.equal(layout.rankingTop, layout.gameTop);
+      } else {
+        assert.ok(layout.rankingTop > layout.gameBottom);
+      }
     }
 
     const squares = page => page.locator("#board .cell");

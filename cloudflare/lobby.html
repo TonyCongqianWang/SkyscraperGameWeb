@@ -1,3 +1,17 @@
+<div class="mp-sidebar">
+<section class="panel mp-ranking" id="mp-ranking" aria-labelledby="mp-ranking-heading" hidden>
+  <header class="mp-ranking-head">
+    <h2 id="mp-ranking-heading">Ranking</h2>
+    <p class="sub" id="mp-count"></p>
+    <p id="mp-clock"></p>
+  </header>
+  <div class="mp-table-frame">
+    <table class="mp-table" aria-labelledby="mp-ranking-heading">
+      <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Status</th></tr></thead>
+      <tbody id="mp-results"></tbody>
+    </table>
+  </div>
+</section>
 <aside class="panel controls" id="mp-panel" aria-labelledby="mp-heading">
   <header class="mp-header">
     <h2 id="mp-heading">Multiplayer</h2>
@@ -64,16 +78,4 @@
     <button id="mp-leave" class="primary mp-secondary" type="button">Leave room</button>
   </div>
 </aside>
-<section class="panel mp-ranking" id="mp-ranking" aria-labelledby="mp-ranking-heading" hidden>
-  <header class="mp-ranking-head">
-    <h2 id="mp-ranking-heading">Ranking</h2>
-    <p class="sub" id="mp-count"></p>
-    <p id="mp-clock"></p>
-  </header>
-  <div class="mp-table-frame">
-    <table class="mp-table" aria-labelledby="mp-ranking-heading">
-      <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Status</th></tr></thead>
-      <tbody id="mp-results"></tbody>
-    </table>
-  </div>
-</section>
+</div>

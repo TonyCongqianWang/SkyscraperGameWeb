@@ -9,16 +9,30 @@
 .mp-nav strong { font-size:17px }
 .mp-nav a { text-underline-offset:3px }
 
+.layout { align-items:start }
+.mp-sidebar {
+  display:grid;
+  align-content:start;
+  gap:14px;
+  min-width:0;
+}
 #mp-panel, .mp-ranking { min-width:0 }
 .wrap:has(#mp-game[hidden]) .mp-nav { width:min(100%, 720px); align-self:center }
-#mp-game[hidden] ~ #mp-panel {
+#mp-game[hidden] ~ .mp-sidebar {
   grid-column:1/-1;
   width:min(100%, 720px);
   justify-self:center;
-  padding:clamp(16px, 3vw, 28px);
 }
-#mp-game[hidden] ~ #mp-panel:has(#mp-room[hidden]),
+#mp-game[hidden] ~ .mp-sidebar #mp-panel { padding:clamp(16px, 3vw, 28px) }
+#mp-game[hidden] ~ .mp-sidebar .mp-ranking { order:1 }
+#mp-game[hidden] ~ .mp-sidebar:has(#mp-room[hidden]),
 .wrap:has(#mp-game[hidden]):has(#mp-room[hidden]) .mp-nav { max-width:480px }
+
+@media (min-width:901px) {
+  .layout:has(#mp-game:not([hidden])) {
+    grid-template-columns:minmax(0, 1fr) clamp(290px, 32vw, 350px);
+  }
+}
 .mp-header { display:grid; justify-content:stretch; gap:5px; margin-bottom:8px }
 #mp-panel .mp-header h2 { font-size:clamp(23px, 3vw, 30px) }
 #mp-join { display:grid; gap:8px }
@@ -36,7 +50,7 @@
 .mp-room-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
 .mp-room-bar strong { display:block; font-size:14px; font-variant-numeric:tabular-nums; letter-spacing:.08em }
 .mp-room-body { display:grid; align-items:start; gap:14px }
-#mp-game[hidden] ~ #mp-panel .mp-room-body { grid-template-columns:repeat(2, minmax(0, 1fr)) }
+#mp-game[hidden] ~ .mp-sidebar .mp-room-body { grid-template-columns:repeat(2, minmax(0, 1fr)) }
 .mp-settings, .mp-roster { display:grid; gap:10px; min-width:0 }
 #mp-panel .mp-settings h3, #mp-panel .mp-roster h3 { margin:0; font-size:16px }
 .mp-slider { display:grid; gap:3px }
@@ -128,7 +142,7 @@
 .mp-table .mp-player-role { display:block; text-align:left; color:#66523a; font-size:11px }
 .mp-player-status { color:#66523a }
 .mp-player-status.online, .mp-player-status.finished { color:#255c38 }
-.mp-ranking { grid-column:1/-1 }
+.mp-ranking td:nth-child(3) { white-space:nowrap }
 .mp-ranking-head { display:flex; flex-wrap:wrap; justify-content:flex-start; gap:6px 12px; margin-bottom:8px }
 .mp-ranking-head h2 { font-size:18px }
 .mp-ranking-head p { margin:0 }
@@ -154,6 +168,6 @@
 #mp-join[hidden], #mp-room[hidden], #show-solution, #domains, #pencil[hidden], #puzzle-id { display:none!important }
 
 @media (max-width:620px) {
-  #mp-game[hidden] ~ #mp-panel .mp-room-body { grid-template-columns:1fr }
+  #mp-game[hidden] ~ .mp-sidebar .mp-room-body { grid-template-columns:1fr }
   .mp-table th, .mp-table td { padding:7px 8px }
 }
