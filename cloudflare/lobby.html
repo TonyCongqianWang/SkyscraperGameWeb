@@ -33,12 +33,14 @@
           <input id="mp-difficulty" type="range" min="0" max="7" step="1" value="2" aria-valuetext="Medium" aria-describedby="mp-availability" disabled>
           <p id="mp-availability" class="sub" hidden></p>
         </div>
-        <div class="mp-assist">
-          <span id="mp-assist-label">Domain assist</span>
-          <button id="mp-auto" type="button" role="switch" aria-checked="false" aria-labelledby="mp-assist-label" disabled>
-            <span id="mp-assist-value" aria-hidden="true">Off</span><span class="mp-switch-track" aria-hidden="true"></span>
-          </button>
-        </div>
+        <fieldset class="mp-mode" id="mp-domain-assist" disabled>
+          <legend>Domain assist</legend>
+          <div class="mp-mode-options">
+            <label><input type="radio" name="mp-assist-mode" value="full"><span>Full</span></label>
+            <label><input type="radio" name="mp-assist-mode" value="light"><span>Light</span></label>
+            <label><input type="radio" name="mp-assist-mode" value="off" checked><span>Off</span></label>
+          </div>
+        </fieldset>
         <div class="mp-assist">
           <span id="mp-dead-ends-label">Dead-end detection</span>
           <button id="mp-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="mp-dead-ends-label" disabled>

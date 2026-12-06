@@ -142,7 +142,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
 
     host.send({type: "start", settings});
     const countdown = await rejoined.read(phase("countdown"));
-    assert.equal(countdown.settings.autoDomains, true);
+    assert.equal(countdown.settings.domainAssist, "full");
     assert.equal(countdown.settings.deadEndDetection, true);
     assert.equal(countdown.round.puzzle, undefined);
     assert.equal(countdown.round.startAt, null);
@@ -159,7 +159,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const roundId = active.round.id;
     assert.ok(active.round.startAt >= countdown.round.revealAt);
     assert.equal(active.round.startAt, guestActive.round.startAt);
-    assert.equal(guestActive.settings.autoDomains, true);
+    assert.equal(guestActive.settings.domainAssist, "full");
     assert.deepEqual(active.round.puzzle, guestActive.round.puzzle);
     assert.deepEqual(active.round.puzzle, {...puzzle, clues: [...puzzle.clues].map(Number), givens: [...puzzle.givens].map(Number)});
 
@@ -194,10 +194,11 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     mark = restored.mark();
     restored.send({type: "next"});
     assert.ok(await restored.read(phase("lobby"), mark));
-    restored.send({type: "start", settings: {...settings, autoDomains: false}});
+    restored.send({type: "start", settings: {...settings, domainAssist: "light"}});
     const second = await restored.read(m => phase("running")(m) && m.round.id !== roundId);
+    assert.equal(second.settings.domainAssist, "light");
     assert.equal(second.settings.autoDomains, false);
-    assert.equal(second.settings.deadEndDetection, false);
+    assert.equal(second.settings.deadEndDetection, true);
     assert.equal(second.round.participants.length, 2);
     assert.equal(second.round.results.length, 0);
     restoredGuest.send({type: "submit", roundId, grid: solution});
@@ -248,7 +249,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await bob.locator("#mp-difficulty-out").filter({hasText: /^Easy$/}).waitFor();
     assert.equal(await bob.locator("#mp-size").isEnabled(), false);
     assert.equal(await bob.locator("#mp-difficulty").isEnabled(), false);
-    assert.equal(await bob.getByRole("switch", {name: "Domain assist"}).isEnabled(), false);
+    assert.equal(await bob.getByRole("radio", {name: "Off"}).isEnabled(), false);
     assert.equal(await bob.locator("#mp-start").isVisible(), false);
     await alice.locator("#mp-start").click();
     await alice.locator("#mp-status").filter({hasText: /Get ready|Starting/}).waitFor();
@@ -257,8 +258,8 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await bob.locator("#mp-game").waitFor();
     await alice.locator("#mp-game").waitFor();
     for (const page of [alice, bob]) {
-      assert.equal(await page.locator("#domains").innerText(), "Domains: Manual");
-      assert.equal(await page.locator("#domains").isEnabled(), false);
+      assert.equal(await page.locator("#domains").isVisible(), false);
+      assert.equal(await page.locator("#pencil").isVisible(), true);
       assert.equal(await page.locator("#show-solution").isVisible(), false);
       assert.equal(await page.locator("#load").isVisible(), false);
       const layout = await page.evaluate(() => ({
@@ -343,7 +344,6 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
         row.replace(bobName + " (you)", bobName).replace("Alice", "Alice (you)")));
     await alice.locator("#mp-next").click();
     const detection = alice.getByRole("switch", {name: "Dead-end detection"});
-    const assist = alice.getByRole("switch", {name: "Domain assist"});
     await detection.click();
     await bob.getByRole("switch", {name: "Dead-end detection", checked: false}).waitFor();
     await alice.locator("#mp-start").click();
@@ -352,23 +352,66 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await squares(alice).nth(0).click();
     await alice.locator("#pad button").getByText("3", {exact: true}).click();
     assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 3/);
-    await squares(alice).nth(1).click();
+    await alice.keyboard.press("1");
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+    await alice.locator("#undo").click();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 3/);
+    await squares(alice).nth(2).click();
     await alice.keyboard.press("2");
-    assert.match(await squares(alice).nth(1).getAttribute("aria-label"), /value 2/);
+    assert.match(await squares(alice).nth(2).getAttribute("aria-label"), /value 3/);
+
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker-pad button").getByText("1", {exact: true}).tap();
+    await squares(bob).nth(0).dblclick();
+    await bob.locator("#picker-pad button").getByText("2", {exact: true}).tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 2/);
 
     await alice.locator("#mp-end").click();
     await alice.locator("#mp-next").click();
-    await alice.locator("#mp-auto:enabled").waitFor();
-    await assist.press("Space");
-    assert.equal(await assist.getAttribute("aria-checked"), "true");
+    await alice.getByRole("radio", {name: "Light"}).check();
+    await bob.getByRole("radio", {name: "Light", checked: true}).waitFor();
     assert.equal(await detection.getAttribute("aria-checked"), "true");
     assert.equal(await detection.isEnabled(), false);
-    await bob.getByRole("switch", {name: "Domain assist", checked: true}).waitFor();
-    await bob.getByRole("switch", {name: "Dead-end detection", checked: true}).waitFor();
     await alice.locator("#mp-start").click();
     await bob.locator("#mp-game").waitFor();
-    assert.equal(await bob.locator("#domains").innerText(), "Domains: Auto");
-    assert.equal(await bob.locator("#pencil").isEnabled(), false);
+    await alice.locator("#mp-game").waitFor();
+    assert.equal(await bob.locator("#pencil").isVisible(), false);
+    assert.equal(await bob.locator(".domain-digit").first().innerText(), "");
+    await squares(bob).nth(0).dblclick();
+    const wrong = bob.locator("#picker-pad button").getByText("3", {exact: true});
+    const right = bob.locator("#picker-pad button").getByText("1", {exact: true});
+    assert.equal(await wrong.isEnabled(), true);
+    await wrong.tap();
+    assert.equal(await wrong.evaluate(button => getComputedStyle(button).animationName), "mp-refill");
+    assert.equal(await right.isEnabled(), false);
+    const until = await bob.evaluate(() => mpCooldown.until);
+    await bob.keyboard.press("1");
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+    assert.equal(await bob.evaluate(() => mpCooldown.until), until);
+    assert.equal(await bob.locator("#picker").isVisible(), true);
+    await bob.locator("#picker-pad button:enabled").first().waitFor();
+    assert.equal(await right.isEnabled(), true);
+    await right.tap();
+    assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 1/);
+
+    await squares(alice).nth(0).click();
+    await alice.keyboard.press("3");
+    await alice.locator("#pad button.mp-cooling").getByText("3", {exact: true}).waitFor();
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /empty/);
+    await alice.locator("#pad button:enabled").first().waitFor();
+    await alice.keyboard.press("1");
+    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+
+    await alice.locator("#mp-end").click();
+    await alice.locator("#mp-next").click();
+    await alice.getByRole("radio", {name: "Full"}).check();
+    assert.equal(await detection.getAttribute("aria-checked"), "true");
+    assert.equal(await detection.isEnabled(), false);
+    await bob.getByRole("radio", {name: "Full", checked: true}).waitFor();
+    await alice.locator("#mp-start").click();
+    await bob.locator("#mp-game").waitFor();
+    assert.equal(await bob.locator("#pencil").isVisible(), false);
+    assert.equal(await bob.locator(".domain-digit").first().innerText(), "1");
     await squares(bob).nth(0).dblclick();
     assert.equal(await bob.locator("#picker-pad button").getByText("3", {exact: true}).isEnabled(), false);
     assert.deepEqual(errors, []);

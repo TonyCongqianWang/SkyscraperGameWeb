@@ -99,10 +99,12 @@ Players get an editable nickname when they open multiplayer. Nicknames allow
 English letters, spaces, hyphens, and underscores. Leading and trailing spaces
 are trimmed.
 
-Domain assist filters available inputs and keeps dead-end detection on.
-Without domain assist, every height is available and the host can choose
-whether to require Undo for a repeated height in a row or column or a
-visibility mismatch on a completed sightline.
+Full domain assist displays candidates and filters the number controls. Light
+hides candidates and freezes number input for one second after an invalid
+candidate is attempted. Both require dead-end detection. With assist off,
+players can overwrite non-given heights in Pen mode and the host can choose
+whether to require Undo for a repeated height in a row or column or a visibility
+mismatch on a completed sightline.
 
 The host needs to reconnect to regain room control after disconnecting. Rooms
 admit up to 24 players, and the online roster freezes when the countdown

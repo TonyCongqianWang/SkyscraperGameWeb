@@ -6,9 +6,11 @@ const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
 const JOIN_TIMEOUT = 15_000;
 const MAX_PLAYERS = 24;
-const defaultSettings = {size: 5, difficulty: "medium", autoDomains: false, deadEndDetection: true};
+const assistModes = ["off", "light", "full"];
+const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true};
 const validSettings = s => s && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
-  LEVELS.includes(s.difficulty) && typeof s.autoDomains === "boolean" &&
+  LEVELS.includes(s.difficulty) &&
+  (s.domainAssist === undefined ? typeof s.autoDomains === "boolean" : assistModes.includes(s.domainAssist)) &&
   (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean");
 const validToken = t => typeof t === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(t);
@@ -207,7 +209,11 @@ export class GameRoom extends DurableObject {
         if (!host || room.phase !== "lobby") throw new RoomError("Only the host can configure a waiting room");
         if (!validSettings(message.settings)) throw new RoomError("Invalid round settings");
         const {size, difficulty, autoDomains, deadEndDetection} = message.settings;
-        room.settings = {size, difficulty, autoDomains, deadEndDetection: autoDomains || deadEndDetection !== false};
+        const domainAssist = message.settings.domainAssist ?? (autoDomains ? "full" : "off");
+        room.settings = {
+          size, difficulty, domainAssist, autoDomains: domainAssist === "full",
+          deadEndDetection: domainAssist !== "off" || deadEndDetection !== false
+        };
         if (message.type === "start") await this.startRound(room, ws);
         break;
       }

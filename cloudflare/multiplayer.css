@@ -51,6 +51,26 @@
 .mp-slider input:disabled { cursor:default; opacity:.72 }
 #mp-leave { justify-self:start }
 
+.mp-mode { min-width:0; margin:0; padding:0; border:0 }
+.mp-mode legend { padding:0; margin-bottom:5px; font-size:13px; font-weight:650 }
+.mp-mode-options {
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0, 1fr));
+  border:1px solid #c9ac7d;
+  border-radius:10px;
+  background:#fff4df;
+}
+.mp-mode-options label { position:relative; min-width:0; text-align:center }
+.mp-mode-options label+label { border-left:1px solid #c9ac7d }
+.mp-mode-options input { position:absolute; inset:0; margin:0; height:100%; opacity:0; cursor:pointer }
+.mp-mode-options input:disabled { cursor:default }
+.mp-mode-options span { display:block; min-height:36px; padding:9px 3px }
+.mp-mode-options input:checked+span { background:#e7d0a4 }
+.mp-mode-options label:first-child span { border-radius:9px 0 0 9px }
+.mp-mode-options label:last-child span { border-radius:0 9px 9px 0 }
+.mp-mode-options input:focus-visible+span { outline:2px solid #805115; outline-offset:2px }
+.mp-mode:disabled .mp-mode-options { opacity:.76 }
+
 .mp-assist {
   display:flex;
   align-items:center;
@@ -115,8 +135,23 @@
 #mp-clock { margin-left:auto; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums }
 #mp-clock:empty { display:none }
 
+#pad button.mp-cooling, #picker-pad button.mp-cooling {
+  opacity:1;
+  background-image:linear-gradient(#d7d1c7,#d7d1c7);
+  background-repeat:no-repeat;
+  animation:mp-refill 1s linear both;
+  animation-delay:var(--mp-cooldown-offset, 0ms);
+}
+@keyframes mp-refill {
+  from { background-size:100% 100% }
+  to { background-size:100% 0 }
+}
+@media (prefers-reduced-motion:reduce) {
+  #pad button.mp-cooling, #picker-pad button.mp-cooling { animation:none; background-size:100% 100% }
+}
+
 #mp-original[hidden], #mp-game[hidden], #mp-ranking[hidden], #mp-panel [hidden],
-#mp-join[hidden], #mp-room[hidden], #show-solution, #puzzle-id { display:none!important }
+#mp-join[hidden], #mp-room[hidden], #show-solution, #domains, #pencil[hidden], #puzzle-id { display:none!important }
 
 @media (max-width:620px) {
   #mp-game[hidden] ~ #mp-panel .mp-room-body { grid-template-columns:1fr }
