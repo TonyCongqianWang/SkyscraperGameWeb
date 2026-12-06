@@ -107,7 +107,9 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
   execFileSync(process.execPath, ["cloudflare/build.mjs"], {cwd: root});
   localWrangler(state, "d1", "migrations", "apply", "DB");
   localWrangler(state, "d1", "execute", "DB", "--command",
-    `INSERT INTO puzzles VALUES ('fixture',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}')`);
+    `INSERT INTO puzzles VALUES
+       ('fixture',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}'),
+       ('early',4,'hard','${puzzle.clues}','0000000000000000','${canonical}')`);
   worker = await startWorker(state);
 
   await t.test("room protocol, concurrent finishes, and recovery after runtime restart", async () => {
@@ -284,7 +286,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
         grid[0][0] = 4;
         const partial = evaluateState();
         grid[0] = [4,1,2,3];
-        return {partial, complete: evaluateState(), reason: mpDiagnosticMessage()};
+        return {partial, complete: evaluateState(), reason: diagnosticMessage()};
       } finally {
         grid = currentGrid;clues = currentClues;diagnostics = currentDiagnostics;
       }
@@ -415,18 +417,50 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await alice.keyboard.press("1");
     assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
 
-    await alice.locator("#mp-end").click();
-    await alice.locator("#mp-next").click();
-    await alice.getByRole("radio", {name: "Full"}).check();
-    assert.equal(await detection.getAttribute("aria-checked"), "true");
-    assert.equal(await detection.isEnabled(), false);
-    await bob.getByRole("radio", {name: "Full", checked: true}).waitFor();
-    await alice.locator("#mp-start").click();
-    await bob.locator("#mp-game").waitFor();
-    assert.equal(await bob.locator("#pencil").isVisible(), false);
-    assert.equal(await bob.locator(".domain-digit").first().innerText(), "1");
-    await squares(bob).nth(0).dblclick();
-    assert.equal(await bob.locator("#picker-pad button").getByText("3", {exact: true}).isEnabled(), false);
+    for (const mode of ["Light", "Full"]) {
+      await alice.locator("#mp-end").click();
+      await alice.locator("#mp-next").click();
+      if (mode === "Light") {
+        // This fixture has no givens. A 4 in the first square already makes
+        // its sightlines impossible even though it creates no Latin duplicate.
+        const difficulty = alice.locator("#mp-difficulty:enabled");
+        await difficulty.waitFor();
+        await difficulty.press("ArrowRight");
+        await difficulty.press("ArrowRight");
+        await bob.locator("#mp-difficulty-out").filter({hasText: /^Hard$/}).waitFor();
+      } else {
+        await alice.getByRole("radio", {name: "Full"}).check();
+        await bob.getByRole("radio", {name: "Full", checked: true}).waitFor();
+      }
+      assert.equal(await detection.getAttribute("aria-checked"), "true");
+      assert.equal(await detection.isEnabled(), false);
+      await alice.locator("#mp-start").click();
+      await bob.locator("#mp-game").waitFor();
+      assert.equal(await bob.locator("#pencil").isVisible(), mode === "Light");
+      assert.equal(await bob.locator(".domain-digit").first().innerText(), mode === "Light" ? "" : "1");
+      await squares(bob).nth(0).dblclick();
+      await bob.locator("#picker-pad button").getByText("4", {exact: true}).tap();
+      assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 4/);
+      await bob.locator("#status").filter({hasText: /Contradiction:.*Undo/}).waitFor();
+      assert.equal(await bob.evaluate(() => grid.flat().filter(Boolean).length), 1);
+      await bob.locator("#undo").tap();
+      await bob.locator("#status").filter({hasText: /height is now ruled out/}).waitFor();
+      await bob.reload();
+      await bob.locator("#mp-game").waitFor();
+      assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+      await squares(bob).nth(0).dblclick();
+      const ruledOut = bob.locator("#picker-pad button").getByText("4", {exact: true});
+      if (mode === "Full") {
+        assert.equal(await ruledOut.isEnabled(), false);
+        assert.equal(await squares(bob).nth(0).locator(".domain-digit").last().evaluate(digit => digit.classList.contains("off")), true);
+      } else {
+        assert.equal(await ruledOut.isEnabled(), true);
+        await ruledOut.tap();
+        assert.equal(await ruledOut.evaluate(button => getComputedStyle(button).animationName), "mp-refill");
+        await bob.locator("#picker-pad button:enabled").first().waitFor();
+        assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
+      }
+    }
     assert.deepEqual(errors, []);
   });
 

@@ -101,11 +101,11 @@ are trimmed.
 
 Full domain assist displays candidates and filters the number controls. Light
 hides automatic candidates and supports manual pencil notes. An invalid Pen
-entry in Light freezes number input for one second. Both modes require dead-end
-detection. With assist off,
-players can overwrite non-given heights in Pen mode and the host can choose
-whether to require Undo for a repeated height in a row or column or a visibility
-mismatch on a completed sightline.
+entry in Light freezes number input for one second. Both modes use singleplayer's
+early contradiction checks and rule out the disproven height at that cell after
+Undo. With assist off, players can overwrite non-given heights in Pen mode and
+the host can choose whether to require Undo for a repeated height in a row or
+column or a visibility mismatch on a completed sightline.
 
 The host needs to reconnect to regain room control after disconnecting. Rooms
 admit up to 24 players, and the online roster freezes when the countdown

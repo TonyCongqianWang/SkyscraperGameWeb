@@ -106,7 +106,7 @@ function mpEnterHeight(value){
  if(setCell(value)!==false)closePicker();
 }
 
-function mpEvaluateState(){
+function mpEvaluateUnassisted(){
  diagnostics={empty:[],clues:[],missing:[],duplicates:false};
  if(!mpDetectDeadEnds(mpState?.settings))return false;
  for(let i=0;i<n;i++){
@@ -121,7 +121,7 @@ function mpEvaluateState(){
  return diagnostics.duplicates||diagnostics.clues.length>0;
 }
 
-function mpDiagnosticMessage(){
+function mpUnassistedMessage(){
  const problems=[];
  if(diagnostics.duplicates)problems.push("repeated height in a row or column");
  if(diagnostics.clues.length)problems.push("visibility clue mismatch");
@@ -129,7 +129,7 @@ function mpDiagnosticMessage(){
 }
 
 function mpUndoRequired(){
- setStatus("Contradiction: "+mpDiagnosticMessage()+". Undo the last move to continue.");
+ setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue.");
 }
 
 function mpElapsed(){return stats.frozen?stats.elapsedCs:Math.max(0,Math.floor((mpNow()-(mpState?.round?.startAt??mpNow()))/10));}

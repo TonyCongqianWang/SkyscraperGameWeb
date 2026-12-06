@@ -33,10 +33,10 @@ patch(/function elapsedCentiseconds\(\)\s*\{[^}]*\}/g,
   "function elapsedCentiseconds(){return mpElapsed();}");
 patch("if(solved)freezeStatistics();", "if(solved)mpSubmit();");
 
-// The shared engine still renders and records moves. Multiplayer supplies
-// its own direct rule checks and only filters the input when assist is on.
-patch(/^function evaluateState\(\)\{.*\}$/gm, "function evaluateState(){return mpEvaluateState();}");
-patch(/^function diagnosticMessage\(\)\{.*\}$/gm, "function diagnosticMessage(){return mpDiagnosticMessage();}");
+// Full and Light use the shared singleplayer engine. Only unassisted
+// multiplayer replaces its deductions with direct rule checks.
+patch('function evaluateState(){', 'function evaluateState(){if(mpAssistMode==="off")return mpEvaluateUnassisted();');
+patch('function diagnosticMessage(){', 'function diagnosticMessage(){if(mpAssistMode==="off")return mpUnassistedMessage();');
 patch('if(grid[r][c])return setStatus("This cell is already filled. Only the most recent move can be removed using Undo.");',
   'if(!mpCellEditable(r,c))return setStatus(mpFilledMessage(r,c));');
 patch('if(value&&(!Number.isInteger(value)||value<1||value>n||!isValid(r,c,value)))return setStatus("That number is already used in this row or column.");', `
@@ -59,7 +59,7 @@ patch('e.onclick=()=>{confirmLoad();selected=i;render();if(grid[r][c])setStatus(
 patch('if(!$("picker").hidden)closePicker();setCell(Number(e.key));','if(!e.repeat||mpAssistMode!=="light")mpEnterHeight(Number(e.key));');
 const undoRequired = "if(isInfeasible)return mpUndoRequired();";
 patch('if(isInfeasible)return setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue; its assignment will be marked invalid.");', undoRequired);
-patch('"Invalid assignment undone and excluded from its cell\'s domain."', '"Invalid move undone."');
+patch('"Invalid assignment undone and excluded from its cell\'s domain."', '(mpAssistMode==="off"?"Invalid move undone.":"Invalid move undone. That height is now ruled out for this cell.")');
 patch('if(isInfeasible)return setStatus("This state is infeasible ("+diagnosticMessage()+"). Undo the last move to continue.");', '');
 for (const name of ["setCell", "openPicker", "checkOne"]) {
   patch(new RegExp("function " + name + "\\([^)]*\\)\\s*\\{", "g"),
