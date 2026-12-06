@@ -44,7 +44,7 @@ function mpApply(s){
  setStatus("Round started. Solve your own board!");
 }
 function mpSettings(){const [size,difficulty]=$("mp-category").value.split(":");return {size:Number(size),difficulty,autoDomains:$("mp-auto").checked};}
-function mpSettingsChanged(){if(mpState?.host===mpState?.you&&mpState.phase==="lobby")mpSend({type:"settings",settings:mpSettings()});}
+function mpSettingsChanged(){if(mpState&&mpState.host===mpState.you&&mpState.phase==="lobby")mpSend({type:"settings",settings:mpSettings()});}
 function mpRenderRoom(){
  const s=mpState;if(!s)return;
  $("mp-join").hidden=true;$("mp-room").hidden=false;$("mp-room-code").textContent=mpRoom;
@@ -107,7 +107,7 @@ function mpOpen(create=false){
   clearInterval(mpPing);mpConnected=false;mpPending=false;
   if(e.code===4001||e.code===4003){mpState=null;mpRoundId=null;$("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-join").hidden=false;$("mp-room").hidden=true;mpStatus(e.reason||"Unable to join room");return;}
   if(mpState){mpRenderRoom();if(!$("mp-game").hidden)render();}
-  mpStatus("Disconnected — reconnecting…");mpRetry=setTimeout(()=>mpOpen(mpCreate),3000);
+  mpStatus("Disconnected — reconnecting…");mpRetry=setTimeout(()=>mpOpen(mpCreate),3000+Math.random()*2000);
  };
  ws.onerror=()=>{if(gen===mpGen)mpStatus("Connection failed; retrying…");};
 }

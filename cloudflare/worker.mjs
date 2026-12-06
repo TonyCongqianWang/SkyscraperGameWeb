@@ -153,7 +153,7 @@ export class GameRoom extends DurableObject {
     ws.serializeAttachment({playerId:player.id});
     this.broadcast();
   }
-  async webSocketClose(ws) {return this.serial(async()=>{this.broadcast(ws);});}
+  async webSocketClose(ws) {try {ws.close(1000,"Closed");} catch {} return this.serial(async()=>{this.broadcast(ws);});}
   async webSocketError(ws) {try {ws.close(1011,"Connection error");} catch {} return this.webSocketClose(ws);}
   async alarm() {
     return this.serial(async()=>{

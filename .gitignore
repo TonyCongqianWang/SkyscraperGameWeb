@@ -3,3 +3,5 @@ cloudflare/dist/
 node_modules/
 cloudflare/private/
 *.seed.sql
+functions/
+/api.mjs

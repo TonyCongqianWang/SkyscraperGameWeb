@@ -1,0 +1,40 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {execFileSync}=require("node:child_process");
+const root=path.resolve(__dirname,"..");
+test("canonical comparison rejects malformed and different grids",async()=>{
+ const {matchesSolution}=await import("../cloudflare/validation.mjs");
+ const puzzle={size:4,solution:"1234234134124123"};
+ const grid=[...puzzle.solution].map(Number);
+ assert.equal(matchesSolution(grid,puzzle),true);
+ assert.equal(matchesSolution(grid.slice(1),puzzle),false);
+ assert.equal(matchesSolution(grid.map(String),puzzle),false);
+ assert.equal(matchesSolution(grid.map((v,i)=>i===0?2:v),puzzle),false);
+ assert.equal(matchesSolution(null,puzzle),false);
+});
+test("room snapshots conceal solution and countdown puzzle; rank by server finish",async()=>{
+ const {roomView}=await import("../cloudflare/validation.mjs");
+ const room={host:"a",phase:"countdown",settings:{autoDomains:false},players:[{id:"a",name:"A",token:"private-token"}],round:{id:"r",revealAt:100,startAt:null,participants:["a"],puzzle:{size:4,difficulty:"easy",clues:"0000000000000000",givens:"0000000000000000",solution:"1234234134124123"},results:[]}};
+ let view=roomView(room,"a",new Set(["a"]),50);
+ assert.equal(view.round.puzzle,undefined);
+ assert.ok(!JSON.stringify(view).includes("private-token"));
+ room.phase="running";room.round.startAt=100;
+ room.round.results=[{playerId:"b",finishedAt:200},{playerId:"a",finishedAt:150}];
+ view=roomView(room,"a",new Set(["a"]),200);
+ assert.equal(view.round.puzzle.solution,undefined);
+ assert.ok(!JSON.stringify(view).includes(room.round.puzzle.solution));
+ assert.deepEqual(view.round.results.map(x=>x.playerId),["a","b"]);
+});
+test("Cloudflare build leaves original intact and generates syntactically valid scripts",()=>{
+ const original=fs.readFileSync(path.join(root,"index.html"),"utf8");
+ execFileSync(process.execPath,["cloudflare/build.mjs"],{cwd:root});
+ assert.equal(fs.readFileSync(path.join(root,"index.html"),"utf8"),original);
+ const html=fs.readFileSync(path.join(root,"cloudflare/dist/multiplayer.html"),"utf8");
+ assert.ok(html.includes('id="mp-ranking"'));
+ assert.ok(html.includes("mpStartup();"));
+ for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(m[1]));
+ assert.ok(fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8").includes("Play multiplayer"));
+ assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["index.html","multiplayer.html"]);
+});

@@ -14,6 +14,11 @@ patch('function elapsedCentiseconds(){return stats.frozen?stats.elapsedCs:Math.f
 patch('function setCell(value){','function setCell(value){if(!mpCanPlay())return;');
 patch('if(solved)freezeStatistics();','if(solved)mpSubmit();');
 patch('function showSolution(){','function showSolution(){return;');
+patch('function startLocal(preserveUrl=false){','function startLocal(preserveUrl=false){return;');
+patch('async function start(timeout=10000,initialLoad=false){','async function start(timeout=10000,initialLoad=false){return;');
+patch('async function loadById(puzzleId,timeout=10000,initialLoad=false,fromInput=false){','async function loadById(puzzleId,timeout=10000,initialLoad=false,fromInput=false){return;');
+patch('function load(){','function load(){return;');
+patch('function undoLoad(){','function undoLoad(){return;');
 patch('function openPicker(i){','function openPicker(i){if(!mpCanPlay())return;');
 patch('const locked=!$("statistics").hidden;','const locked=!$("statistics").hidden||!mpCanPlay();');
 patch('$(id).disabled=locked||(id==="show-solution"&&!solutionKnown)||(id==="pencil"&&autoDomains);','$(id).disabled=locked||id==="show-solution"||id==="domains"||(id==="pencil"&&autoDomains);');
