@@ -20,6 +20,8 @@ const patch = (marker, replacement) => {
 const body = '<body><div class="wrap">';
 patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Singleplayer</a></nav>');
 patch("</style>", () => css + "\n</style>");
+patch('</dl></section><section id="help-popup"', '</dl><button id="mp-next-puzzle" class="primary" type="button" hidden>Next puzzle</button></section><section id="help-popup"');
+patch('<button id="show-solution">', '<div id="mp-browse" class="history-actions" hidden><button id="mp-previous-puzzle" type="button">Previous</button><button id="mp-browse-next" type="button">Next</button></div><button id="show-solution">');
 patch('<button id="stats-toggle"', '<div class="mp-hint-actions"><button id="mp-reveal" type="button" disabled>Reveal (0)</button><button id="mp-check" type="button" disabled>Check (0)</button></div><button id="stats-toggle"');
 patch('<main class="panel game-panel">', '<main class="panel game-panel" id="mp-game" hidden>');
 patch('<aside class="panel controls">', '<aside class="panel controls" id="mp-original" hidden inert>');
@@ -46,7 +48,8 @@ patch("function gameCanPlay(){return true;}", "function gameCanPlay(){return mpC
 patch("function canShowSolution(){return solutionKnown;}", "function canShowSolution(){return mpCanReviewSolution();}");
 patch('function refreshInput(){', 'function refreshInput(){mpRenderHints();');
 patch('function render(){', 'function render(){mpRenderHints();');
-patch('$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;\n}', '$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;mpRenderReview();\n}');
+patch('$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;\n}', '$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;mpRenderReview();mpSyncBoard();\n}');
+patch('function showStatistics(show){', 'function showStatistics(show){if(!show&&mpShouldAdvance()){mpAdvance();return;}');
 patch('$("domains").onclick=()=>{', '$("domains").onclick=()=>{return;');
 patch("updateAvailability();beginStartup();", () => client + "\nmpStartup();");
 

@@ -62,6 +62,13 @@
           </button>
         </div>
         <div class="mp-hint-setting">
+          <label for="mp-puzzle-count">Puzzles per round</label>
+          <div class="mp-hint-field">
+            <input id="mp-puzzle-count-range" type="range" min="1" max="15" step="1" value="1" aria-label="Puzzles per round (slider, 1–15)" disabled>
+            <input id="mp-puzzle-count" type="text" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" value="1" aria-label="Puzzles per round (1–15)" disabled>
+          </div>
+        </div>
+        <div class="mp-hint-setting">
           <label for="mp-reveals">Reveals per player</label>
           <div class="mp-hint-field">
             <input id="mp-reveals-range" type="range" min="0" max="15" step="1" value="0" aria-label="Reveals (0–15)" disabled>
@@ -75,7 +82,7 @@
             <input id="mp-checks" type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" value="0" aria-label="Checks (0–999)" disabled>
           </div>
         </div>
-        <p class="sub mp-hint-note">0 disables a hint. Enter up to 999 in the box.</p>
+        <p class="sub mp-hint-note">Hints are shared across puzzles in a round. 0 disables a hint; enter up to 999.</p>
         <button id="mp-start" class="primary" type="button" hidden>Start round</button>
         <div id="mp-grants" class="mp-grants" hidden><span>Grant to every player</span><div><button id="mp-grant-check" type="button">+1 Check</button><button id="mp-grant-reveal" type="button">+1 Reveal</button></div></div>
         <button id="mp-end" class="primary mp-secondary" type="button" hidden>End round</button>

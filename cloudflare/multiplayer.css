@@ -182,3 +182,5 @@
 .mp-hint-note {font-size:11px}
 
 .mp-grants{display:grid;gap:4px;font-size:12px;font-weight:600}.mp-grants>div{display:flex;gap:6px}.mp-grants button{flex:1;padding:6px;border:1px solid #bb995c;border-radius:8px;background:#f0dfb9;cursor:pointer;font:inherit}.mp-grants button:disabled{opacity:.5;cursor:default}
+
+#mp-browse[hidden],#mp-next-puzzle[hidden]{display:none!important}#mp-next-puzzle{margin-top:12px}
