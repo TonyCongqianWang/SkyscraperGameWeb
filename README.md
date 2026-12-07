@@ -2,7 +2,7 @@
 
 A browser-playable Skyscrapers game with singleplayer and multiplayer on Cloudflare Workers.
 
-**Play:** [Cloudflare (recommended)](https://skyscrapergameweb.tonycwang.workers.dev/) · [Open an example puzzle](https://skyscrapergameweb.tonycwang.workers.dev/?puzzle=v1%3A4%3Avery_easy%3As4-00054-p001%3Asample_2fcd206496f8b3f8f284) · [GitHub Pages (singleplayer)](https://tonycongqianwang.github.io/SkyscraperGameWeb/)
+**Play:** [Cloudflare](https://skyscrapergameweb.tonycwang.workers.dev/) · [GitHub Pages (singleplayer only)](https://tonycongqianwang.github.io/SkyscraperGameWeb/)
 
 ## Gameplay
 
