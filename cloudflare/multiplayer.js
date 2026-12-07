@@ -1,9 +1,7 @@
 
 let mpSocket,mpState,mpRoom="",mpToken="",mpName="",mpRoundId=null,mpPending=false,mpConnected=false,mpOffset=0,mpGen=0,mpAttempts=0,mpRetry,mpPing,mpCreate=false,mpRejected=false;
 let mpDraft=null,mpCategories=null,mpCategoryError=false,mpGeneratedName="";
-let mpAssistMode="off",mpCooldown=null,mpCooldownTimer;
-const MP_COOLDOWN_MS=1000;
-let mpHintPending=false,mpHintSeen=0,mpWrong=new Map();
+let mpHintPending=false,mpHintSeen=0;
 const mpFirstNames=["Ada","Alex","Ari","Emmy","Fin","Ivy","Jules","Kai","Kit","Leo","Lou","Max","Milo","Nico","Nova","Remy","Robin","Sam","Sasha","Sky","Tess","Wren"];
 const mpTitles=["Architect","Builder","Cartographer","Climber","Crafter","Dreamer","Explorer","Gardener","Inventor","Maker","Mason","Navigator","Observer","Pilot","Planner","Ranger","Scribe","Surveyor","Thinker","Tinkerer","Weaver","Wizard"];
 
@@ -50,90 +48,6 @@ function mpCanPlay(){return mpState?.phase==="running"&&mpState.round.id===mpRou
 const mpModeFor=settings=>settings?.domainAssist??(settings?.autoDomains?"full":"off");
 const mpDetectDeadEnds=settings=>mpModeFor(settings)!=="off"||settings?.deadEndDetection!==false;
 
-function mpCellEditable(r,c){
- return grid[r]?.[c]!==undefined&&!initial[r][c]&&
-  (!grid[r][c]||(mpAssistMode==="off"&&!pencilMode));
-}
-
-function mpFilledMessage(r,c){
- if(initial[r][c])return "Given cells cannot be changed.";
- if(mpAssistMode!=="off")return "Already filled. Use Undo to remove your last move.";
- return pencilMode?"Use Pen to replace this height.":"Choose a height to replace this one.";
-}
-
-function mpUpdateNumberButton(button,value){
- const r=Math.floor(selected/n),c=selected%n;
- button.disabled=!!mpCooldown||!mpCanPlay()||!$("statistics").hidden||isInfeasible||
-  !mpCellEditable(r,c)||(mpAssistMode==="full"&&!isValid(r,c,value));
- if(mpCooldown?.value===value){
-  if(!button.classList.contains("mp-cooling")){
-   button.style.setProperty("--mp-cooldown-offset",Math.min(0,mpCooldown.until-performance.now()-MP_COOLDOWN_MS)+"ms");
-   button.classList.add("mp-cooling");
-  }
- }else{
-  button.classList.remove("mp-cooling");
-  button.style.removeProperty("--mp-cooldown-offset");
- }
-}
-
-const mpPencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
-
-function mpRefreshInput(){
- for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
-  mpUpdateNumberButton(button,Number(button.textContent));
- }
- const locked=!mpCanPlay()||!$("statistics").hidden;
- $("undo").disabled=locked||!!mpCooldown;
- $("pencil").disabled=locked||mpPencilLocked();
- mpRenderHints();
-}
-
-function mpClearCooldown(){
- clearTimeout(mpCooldownTimer);
- mpCooldown=null;
-}
-
-function mpRejectHeight(value){
- if(mpCooldown)return;
- mpCooldown={value,until:performance.now()+MP_COOLDOWN_MS};
- mpRefreshInput();
- setStatus("That height is unavailable here.");
- mpCooldownTimer=setTimeout(()=>{
-  mpClearCooldown();
-  mpRefreshInput();
- },MP_COOLDOWN_MS);
-}
-
-function mpEnterHeight(value){
- if(setCell(value)!==false)closePicker();
-}
-
-function mpEvaluateUnassisted(){
- diagnostics={empty:[],clues:[],missing:[],duplicates:false};
- if(!mpDetectDeadEnds(mpState?.settings))return false;
- for(let i=0;i<n;i++){
-  const row=grid[i].filter(Boolean),column=grid.map(row=>row[i]).filter(Boolean);
-  if(new Set(row).size!==row.length||new Set(column).size!==column.length)diagnostics.duplicates=true;
- }
- clues.forEach((clue,i)=>{
-  if(!clue)return;
-  const line=getLine(Math.floor(i/n),i%n);
-  if(line.every(Boolean)&&visible(line)!==clue)diagnostics.clues.push(i);
- });
- return diagnostics.duplicates||diagnostics.clues.length>0;
-}
-
-function mpUnassistedMessage(){
- const problems=[];
- if(diagnostics.duplicates)problems.push("repeated height in a row or column");
- if(diagnostics.clues.length)problems.push("visibility clue mismatch");
- return problems.join(", ");
-}
-
-function mpUndoRequired(){
- setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue.");
-}
-
 function mpHintAvailable(kind){
  const r=Math.floor(selected/n),c=selected%n;
  return mpConnected&&mpCanPlay()&&$("statistics").hidden&&!mpCooldown&&
@@ -169,28 +83,22 @@ function mpApplyHint(hint){
  if(grid[r]?.[c]===undefined||initial[r][c])return false;
  if(kind==="check"){
   if(grid[r][c]===value){
-   if(hint.correct)mpWrong.delete(index);else mpWrong.set(index,value);
+   if(hint.correct)wrongAssignments.delete(index);else wrongAssignments.set(index,value);
   }
   render();
   setStatus(hint.correct?"✓ Assignment is correct.":"✗ Assignment is incorrect.");
  }else{
   if(grid[r][c]!==value){
-   history.push(snapshotState());
-   moves.push({type:"reveal",index,value});
+   recordMove({type:"reveal",index,value});
    lastMove=index;grid[r][c]=value;invalidCandidates.delete(index);checked.clear();
    isInfeasible=evaluateState();
   }
-  mpWrong.delete(index);
+  wrongAssignments.delete(index);
   render();
   setStatus(isInfeasible?"Height revealed. Contradiction remains; undo to continue.":"Height revealed.");
  }
  mpSave();
  return true;
-}
-function mpIsWrong(index){
- if(!mpWrong.has(index))return false;
- if(grid[Math.floor(index/n)]?.[index%n]===mpWrong.get(index))return true;
- mpWrong.delete(index);return false;
 }
 function mpHintLimit(value){return Math.min(999,Math.max(0,Number(value)||0));}
 function mpRenderHintSetting(kind,value,editable){
@@ -225,7 +133,7 @@ function mpSubmit(){
 }
 function mpSave(){
  if(!mpRoundId||!grid.length)return;
- mpPut(mpKey()+".board",JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...mpWrong]}));
+ mpPut(mpKey()+".board",JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),redo:redoHistory.map(h=>({state:{grid:h.state.grid,invalid:[...h.state.invalidCandidates].map(([i,v])=>[i,[...v]])},move:h.move,lastMove:h.lastMove,checked:[...h.checked]})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...wrongAssignments]}));
 }
 function mpRestore(){
  try{
@@ -234,26 +142,26 @@ function mpRestore(){
   const map=a=>new Map(a.map(([i,v])=>[i,new Set(v)]));
   const restoredHistory=b.history.map(h=>({grid:h.grid,invalidCandidates:map(h.invalid)}));
   const manual=map(b.manual),invalid=map(b.invalid);
-  grid=b.grid;manualCandidates=manual;invalidCandidates=invalid;history=restoredHistory;moves=b.moves;
+  grid=b.grid;manualCandidates=manual;invalidCandidates=invalid;history=restoredHistory;moves=b.moves;redoHistory=(b.redo||[]).map(h=>({state:{grid:h.state.grid,invalidCandidates:map(h.state.invalid)},move:h.move,lastMove:h.lastMove,checked:new Set(h.checked)}));
   lastMove=b.lastMove;selected=b.selected;stats.undos=b.undos;stats.deadEnds=b.deadEnds;
   pencilMode=!autoDomains&&!!b.pencilMode;isInfeasible=evaluateState();
-  mpHintSeen=Number.isInteger(b.hintSeen)?b.hintSeen:0;mpWrong=new Map(b.wrong||[]);
+  mpHintSeen=Number.isInteger(b.hintSeen)?b.hintSeen:0;wrongAssignments=new Map(b.wrong||[]);
  }catch{}
 }
 function mpApply(s){
  const p=s.round.puzzle;
  ++requestId;confirmLoad();pendingPuzzleId=null;solution=[];solutionKnown=false;
  n=p.size;clues=p.clues.slice();initial=Array.from({length:n},(_,r)=>p.givens.slice(r*n,(r+1)*n));
- grid=initial.map(row=>row.slice());history=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
- checked=new Set();selected=-1;lastMove=-1;mpAssistMode=mpModeFor(s.settings);pencilMode=false;
- mpHintPending=false;mpHintSeen=0;mpWrong=new Map();
- autoDomains=mpAssistMode==="full";
- isInfeasible=evaluateState();stats=freshStatistics();stats.domainAssist=mpAssistMode!=="off";
+ grid=initial.map(row=>row.slice());history=[];redoHistory=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
+ checked=new Set();selected=-1;lastMove=-1;assistMode=mpModeFor(s.settings);deadEndDetection=mpDetectDeadEnds(s.settings);pencilMode=false;
+ mpHintPending=false;mpHintSeen=0;wrongAssignments=new Map();
+ autoDomains=assistMode==="full";
+ isInfeasible=evaluateState();stats=freshStatistics();stats.domainAssist=assistMode!=="off";
  mpRoundId=s.round.id;mpPending=false;mpRejected=false;
  $("statistics").hidden=true;$("stats-toggle").setAttribute("aria-expanded","false");
- $("source-note").textContent=n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Domain assist: "+mpAssistMode;
+ $("source-note").textContent=n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Domain assist: "+assistMode;
  closePicker();toggleHelp(false);mpRestore();$("mp-game").hidden=false;render();
- if(isInfeasible)mpUndoRequired();
+ if(isInfeasible)undoRequired();
  else setStatus("Round started. Solve your own board!");
 }
 const mpDifficultyLabel=key=>LEVELS.find(([id])=>id===key)?.[1]||key;
@@ -362,7 +270,7 @@ function mpOnState(s){
  if(old?.phase!==s.phase){
   mpDraft=null;
   mpHintPending=false;
-  mpClearCooldown();
+  clearCooldown();
  }
  if(s.host!==s.you)mpDraft=null;
  mpState=s;mpOffset=s.serverNow-performance.now();
@@ -412,7 +320,7 @@ function mpOpen(create=false){
   if(gen!==mpGen)return;
   clearInterval(mpPing);mpConnected=false;mpPending=false;mpHintPending=false;mpDraft=null;
   if(e.code===4004&&create){mpJoin(true);return;}
-  if([1008,1009,4001,4003].includes(e.code)){mpClearCooldown();closePicker();mpState=null;mpRoundId=null;$("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-join").hidden=false;$("mp-room").hidden=true;mpStatus(e.reason||"Unable to join room");return;}
+  if([1008,1009,4001,4003].includes(e.code)){clearCooldown();closePicker();mpState=null;mpRoundId=null;$("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-join").hidden=false;$("mp-room").hidden=true;mpStatus(e.reason||"Unable to join room");return;}
   if(mpState){mpRenderRoom();if(!$("mp-game").hidden)render();}
   mpStatus("Disconnected — reconnecting…");const delay=Math.min(30000,2000*2**Math.min(mpAttempts++,4));
   mpRetry=setTimeout(()=>mpOpen(mpCreate),delay+Math.random()*1000);
@@ -422,7 +330,7 @@ function mpOpen(create=false){
 function mpJoin(create){
  const code=create?Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>v.toString(16).padStart(2,"0")).join(""):$("mp-code").value.trim().toLowerCase();
  if(!/^[a-f0-9]{12}$/.test(code)){mpStatus("Enter a valid room code.");return;}
- ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);mpClearCooldown();closePicker();
+ ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);clearCooldown();closePicker();
  mpAttempts=0;mpRoom=code;mpState=null;mpDraft=null;mpRoundId=null;mpPending=false;mpHintPending=false;mpRejected=false;
  let stored;try{stored=JSON.parse(mpGet(mpKey())||"null");}catch{}
  const savedName=mpCleanName(stored?.name||"").trim();
@@ -455,7 +363,7 @@ function mpStartup(){
  $("mp-leave").onclick=()=>{
   mpSave();
   if(mpState?.phase==="lobby"&&mpState.host!==mpState.you)mpSend({type:"leave"});
-  ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);mpClearCooldown();closePicker();
+  ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);clearCooldown();closePicker();
   mpState=null;mpDraft=null;mpRoundId=null;mpConnected=false;mpPending=false;mpHintPending=false;
   $("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-room").hidden=true;$("mp-join").hidden=false;
   const u=new URL(location.href);u.searchParams.delete("room");window.history.replaceState(null,"",u);mpStatus("Left room. Enter its code to reconnect.");

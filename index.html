@@ -188,14 +188,41 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 @media(min-width:901px) and (max-height:449px){
  .board-stage{width:min(100%,max(260px,calc(100dvh - 290px)))}
 }
+/* Shared assist and history controls. */
+.actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
+.history-actions{display:inline-flex;gap:6px;flex-shrink:0}
+.actions [hidden],.history-actions[hidden]{display:none!important}
+#assist-dialog{width:min(320px,calc(100% - 24px));padding:16px;border:1px solid #c9ac7d;border-radius:12px;background:#fff9ed;color:#332719}
+#assist-dialog::backdrop{background:#0005}
+#assist-dialog h3{margin:0 0 12px}
+#assist-dialog fieldset{display:flex;gap:12px;border:1px solid #c9ac7d;border-radius:8px;margin:0 0 12px}
+#assist-dialog input{width:auto;accent-color:#99651e}
+#assist-dialog label{display:inline-flex;align-items:center;gap:4px}
+.cell.mp-wrong{background:#ffe0dc!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:#9e211c!important}
+.cell.solution-mismatch{background:#fff0a5!important;box-shadow:inset 0 0 0 3px #be8f19!important;color:#815500!important}
+#pad button.mp-cooling, #picker-pad button.mp-cooling {
+  opacity:1;
+  background-image:linear-gradient(#d7d1c7,#d7d1c7);
+  background-repeat:no-repeat;
+  animation:mp-refill 1s linear both;
+  animation-delay:var(--mp-cooldown-offset, 0ms);
+}
+@keyframes mp-refill {
+  from { background-size:100% 100% }
+  to { background-size:100% 0 }
+}
+@media (prefers-reduced-motion:reduce) {
+  #pad button.mp-cooling, #picker-pad button.mp-cooling { animation:none; background-size:100% 100% }
+}
+
 </style>
 </head>
 <body><div class="wrap">
 <div class="layout"><main class="panel game-panel">
 <div class="panel-head"><h2 id="heading">Skyscrapers</h2><p id="source-note" class="sub" role="status">Loading curated puzzle…</p></div><div class="board-stage"><div id="board" class="board" aria-label="Skyscrapers puzzle"></div>
 
-<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">No</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. In Manual domains, use Pencil to toggle candidate notes or Pen to enter a height; Auto domains shows calculated candidates and forces Pen. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
-<div class="pad" id="pad"></div><div class="actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="show-solution">Show solution</button><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="domains" aria-pressed="false">Domains: Manual</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button></div>
+<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">No</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. Off allows replacement or erasure (enter the same height again); Light rejects unavailable heights briefly; Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo and Redo affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
+<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo</button></div><button id="show-solution">Show solution</button><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="domains" aria-haspopup="dialog">Assist: Light</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button></div>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
@@ -205,11 +232,18 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 <h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div>
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
+<dialog id="assist-dialog" aria-labelledby="assist-title"><h3 id="assist-title">Assist level</h3><fieldset><legend>Level</legend><label><input type="radio" name="assist-mode" value="off"> Off</label><label><input type="radio" name="assist-mode" value="light" checked> Light</label><label><input type="radio" name="assist-mode" value="full"> Full</label></fieldset><label><input type="checkbox" id="assist-dead-ends" checked> Dead-end detection</label><p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p><button id="assist-close" class="primary" type="button">Done</button></dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let n=5,grid=[],initial=[],solution=[],clues=[],selected=-1,history=[],checked=new Set(),feedback="",moves=[],lastMove=-1,autoDomains=false,pencilMode=false,manualCandidates=new Map(),invalidCandidates=new Map(),isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]};
-function freshStatistics(){return {startedAt:performance.now(),elapsedCs:0,undos:0,deadEnds:0,solutionPeeked:false,domainAssist:false,frozen:false}}
+let n=5,grid=[],initial=[],solution=[],clues=[],selected=-1,history=[],redoHistory=[],checked=new Set(),feedback="",moves=[],lastMove=-1,autoDomains=false,pencilMode=false,manualCandidates=new Map(),invalidCandidates=new Map(),isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]};
+let assistMode="light",deadEndDetection=true,mpCooldown=null,mpCooldownTimer,wrongAssignments=new Map();
+const MP_COOLDOWN_MS=1000;
+function gameCanPlay(){return true;}
+function canShowSolution(){return solutionKnown;}
+function showingSolution(){return moves[moves.length-1]?.type==="solution";}
+function emptyPlayerGrid(){return grid.every((row,r)=>row.every((value,c)=>!value||!!initial[r][c]));}
+function freshStatistics(){return {startedAt:performance.now(),elapsedCs:0,undos:0,deadEnds:0,solutionPeeked:false,domainAssist:assistMode!=="off",frozen:false}}
 let stats=freshStatistics();
 function elapsedCentiseconds(){return stats.frozen?stats.elapsedCs:Math.floor((performance.now()-stats.startedAt)/10)}
 function formatTime(centiseconds){const hours=Math.floor(centiseconds/360000),mins=Math.floor(centiseconds/6000)%60,secs=Math.floor(centiseconds/100)%60,cs=centiseconds%100;const pad=v=>String(v).padStart(2,"0");return (hours?hours+":"+pad(mins):pad(mins))+":"+pad(secs)+"."+pad(cs)}
@@ -232,7 +266,7 @@ function capturePuzzle(){
  solution:solution.map(row=>row.slice()),clues:clues.slice(),selected,
  history:history.map(state=>({grid:state.grid.map(row=>row.slice()),invalidCandidates:cloneInvalidCandidates(state.invalidCandidates)})),
  moves:moves.map(move=>({...move,checked:move.checked?new Set(move.checked):undefined})),
- lastMove,checked:new Set(checked),autoDomains,pencilMode,manualCandidates:cloneManualCandidates(manualCandidates),invalidCandidates:cloneInvalidCandidates(invalidCandidates),
+ lastMove,checked:new Set(checked),autoDomains,pencilMode,assistMode,deadEndDetection,redoHistory:structuredClone(redoHistory),wrongAssignments:new Map(wrongAssignments),manualCandidates:cloneManualCandidates(manualCandidates),invalidCandidates:cloneInvalidCandidates(invalidCandidates),
  isInfeasible,diagnostics:{empty:[...diagnostics.empty],clues:[...diagnostics.clues],missing:[...diagnostics.missing]},
  stats:{...stats,elapsedCs:elapsedCentiseconds()},statsVisible:!$("statistics").hidden,
  solutionKnown,sourceNote:$("source-note").textContent,feedback,
@@ -263,7 +297,7 @@ function undoLoad(){
  ++requestId; // An older async fetch must not overwrite the restored board.
  n=state.n;grid=state.grid;initial=state.initial;solution=state.solution;clues=state.clues;
  selected=state.selected;history=state.history;moves=state.moves;lastMove=state.lastMove;
- checked=state.checked;autoDomains=state.autoDomains;pencilMode=state.pencilMode;manualCandidates=state.manualCandidates;invalidCandidates=state.invalidCandidates;
+ checked=state.checked;autoDomains=state.autoDomains;pencilMode=state.pencilMode;assistMode=state.assistMode;deadEndDetection=state.deadEndDetection;redoHistory=state.redoHistory;wrongAssignments=state.wrongAssignments;clearCooldown();manualCandidates=state.manualCandidates;invalidCandidates=state.invalidCandidates;
  isInfeasible=state.isInfeasible;diagnostics=state.diagnostics;solutionKnown=state.solutionKnown;
  stats={...state.stats,startedAt:performance.now()-state.stats.elapsedCs*10};
  $("size").value=state.size;$("difficulty").value=state.difficulty;
@@ -310,7 +344,7 @@ function retryCurated(){
  return start(10000);
 }
 function showLocalControls(show){$("local-controls").hidden=!show;$("new").hidden=!metadata&&show;$("retry").hidden=!!metadata&&!pendingPuzzleId;}
-function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render();if(isSolved())freezeStatistics();}
+function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render();if(isSolved())freezeStatistics();}
 function startLocal(preserveUrl=false){n=Number($("size").value);solution=latin(n);solutionKnown=true;const p=Number($("clue").value)/100,f=Number($("filled").value)/100;clues=computeClues(solution).map(v=>Math.random()<p?v:0);initial=solution.map(row=>row.map(v=>Math.random()<f?v:0));resetBoard();setPuzzleIdentity(null,{preserveUrl});$("source-note").textContent="Locally generated "+n+"×"+n+" puzzle · Uniqueness not guaranteed.";}
 function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues.length!==4*size||!Array.isArray(puzzle.givens)||puzzle.givens.length!==size*size||!Array.isArray(puzzle.canonical_solution)||puzzle.canonical_solution.length!==size*size)throw Error("Invalid puzzle dimensions");
  const valid=(values)=>values.every(v=>Number.isInteger(v)&&v>=0&&v<=size);
@@ -467,8 +501,8 @@ function evaluateDiagnostics(){
  clues.forEach((v,i)=>{if(v&&!constraintFeasible(i))found.clues.push(i)});
  return found;
 }
-function evaluateState(){diagnostics=evaluateDiagnostics();return !!(diagnostics.empty.length||diagnostics.clues.length||diagnostics.missing.length)}
-function diagnosticMessage(){const parts=[];if(diagnostics.empty.length)parts.push(diagnostics.empty.length+" empty domain(s)");if(diagnostics.clues.length)parts.push(diagnostics.clues.length+" violated clue(s)");if(diagnostics.missing.length)parts.push(diagnostics.missing.length+" missing row/column value(s)");return parts.join(", ")}
+function evaluateState(){if(assistMode==="off")return evaluateUnassisted();diagnostics=evaluateDiagnostics();return !!(diagnostics.empty.length||diagnostics.clues.length||diagnostics.missing.length)}
+function diagnosticMessage(){if(assistMode==="off")return unassistedMessage();const parts=[];if(diagnostics.empty.length)parts.push(diagnostics.empty.length+" empty domain(s)");if(diagnostics.clues.length)parts.push(diagnostics.clues.length+" violated clue(s)");if(diagnostics.missing.length)parts.push(diagnostics.missing.length+" missing row/column value(s)");return parts.join(", ")}
 
 function isSolved(){
  if(!grid.every(row=>row.every(v=>v>0)))return false;
@@ -484,26 +518,135 @@ function togglePencilMark(index,value){
  if(marks.size)manualCandidates.set(index,marks);else manualCandidates.delete(index);
  return added;
 }
+function cellEditable(r,c){
+ return grid[r]?.[c]!==undefined&&!initial[r][c]&&
+  (!grid[r][c]||(assistMode==="off"&&!pencilMode));
+}
+
+function filledMessage(r,c){
+ if(initial[r][c])return "Given cells cannot be changed.";
+ if(assistMode!=="off")return "Already filled. Use Undo to remove your last move.";
+ return pencilMode?"Use Pen to replace this height.":"Choose another height to replace it, or the same height to erase it.";
+}
+
+function updateNumberButton(button,value){
+ const r=Math.floor(selected/n),c=selected%n;
+ button.disabled=!!mpCooldown||!gameCanPlay()||showingSolution()||!$("statistics").hidden||isInfeasible||
+  !cellEditable(r,c)||(assistMode==="full"&&!isValid(r,c,value));
+ if(mpCooldown?.value===value){
+  if(!button.classList.contains("mp-cooling")){
+   button.style.setProperty("--mp-cooldown-offset",Math.min(0,mpCooldown.until-performance.now()-MP_COOLDOWN_MS)+"ms");
+   button.classList.add("mp-cooling");
+  }
+ }else{
+  button.classList.remove("mp-cooling");
+  button.style.removeProperty("--mp-cooldown-offset");
+ }
+}
+
+const pencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
+
+function refreshInput(){
+ for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
+  updateNumberButton(button,Number(button.textContent));
+ }
+ const locked=!gameCanPlay()||!$("statistics").hidden;
+ $("undo").disabled=locked||!!mpCooldown;
+ $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ $("domains").disabled=locked||!!mpCooldown;
+ $("show-solution").disabled=locked||!canShowSolution()||!!mpCooldown;
+ $("pencil").disabled=locked||pencilLocked();
+
+}
+
+function clearCooldown(){
+ clearTimeout(mpCooldownTimer);
+ mpCooldown=null;
+}
+
+function rejectHeight(value){
+ if(mpCooldown)return;
+ mpCooldown={value,until:performance.now()+MP_COOLDOWN_MS};
+ refreshInput();
+ setStatus("That height is unavailable here.");
+ mpCooldownTimer=setTimeout(()=>{
+  clearCooldown();
+  refreshInput();
+ },MP_COOLDOWN_MS);
+}
+
+function enterHeight(value){
+ if(setCell(value)!==false)closePicker();
+}
+
+function evaluateUnassisted(){
+ diagnostics={empty:[],clues:[],missing:[],duplicates:false};
+ if(!deadEndDetection)return false;
+ for(let i=0;i<n;i++){
+  const row=grid[i].filter(Boolean),column=grid.map(row=>row[i]).filter(Boolean);
+  if(new Set(row).size!==row.length||new Set(column).size!==column.length)diagnostics.duplicates=true;
+ }
+ clues.forEach((clue,i)=>{
+  if(!clue)return;
+  const line=getLine(Math.floor(i/n),i%n);
+  if(line.every(Boolean)&&visible(line)!==clue)diagnostics.clues.push(i);
+ });
+ return diagnostics.duplicates||diagnostics.clues.length>0;
+}
+
+function unassistedMessage(){
+ const problems=[];
+ if(diagnostics.duplicates)problems.push("repeated height in a row or column");
+ if(diagnostics.clues.length)problems.push("visibility clue mismatch");
+ return problems.join(", ");
+}
+
+function undoRequired(){
+ setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue.");
+}
+
+function isWrongAssignment(index){
+ if(!wrongAssignments.has(index))return false;
+ if(grid[Math.floor(index/n)]?.[index%n]===wrongAssignments.get(index))return true;
+ wrongAssignments.delete(index);return false;
+}
+function solutionMismatch(index){
+ const previous=history[history.length-1]?.grid;
+ const r=Math.floor(index/n),c=index%n,value=previous?.[r]?.[c];
+ return showingSolution()&&!!value&&value!==solution[r]?.[c];
+}
+function markSolutionMismatches(){
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+  const value=grid[r][c];
+  if(value&&value!==solution[r][c])wrongAssignments.set(r*n+c,value);
+ }
+}
+function recordMove(move){redoHistory=[];history.push(snapshotState());moves.push(move);}
 function setCell(value){
+ if(!gameCanPlay()||showingSolution()||mpCooldown)return false;
+ if(isInfeasible)return undoRequired();
  if(!$("statistics").hidden)return;
  confirmLoad();
  if(selected<0)return setStatus("Select an empty cell first.");
  const r=Math.floor(selected/n),c=selected%n;
  if(initial[r][c])return setStatus("Given cells cannot be changed.");
- if(grid[r][c])return setStatus("This cell is already filled. Only the most recent move can be removed using Undo.");
+ if(!cellEditable(r,c))return setStatus(filledMessage(r,c));
  if(!autoDomains&&pencilMode){
   const added=togglePencilMark(selected,value);
   if(added===null)return;
   render();setStatus(added?"Pencil mark added.":"Pencil mark removed.");return;
  }
- if(isInfeasible)return setStatus("This state is infeasible ("+diagnosticMessage()+"). Undo the last move to continue.");
- if(value&&(!Number.isInteger(value)||value<1||value>n||!isValid(r,c,value)))return setStatus("That number is already used in this row or column.");
- if(grid[r][c]===value)return;
- history.push(snapshotState());moves.push({index:selected,value});lastMove=selected;grid[r][c]=value;checked.clear();
+ if(!Number.isInteger(value)||value<1||value>n)return;
+ if(assistMode!=="off"&&!isValid(r,c,value)){
+  if(assistMode==="light"){rejectHeight(value);return false;}
+  return setStatus("That height is unavailable here.");
+ }
+ if(assistMode==="off"&&grid[r][c]===value)value=0;
+ recordMove({index:selected,value});lastMove=selected;grid[r][c]=value;wrongAssignments.delete(selected);checked.clear();
  isInfeasible=evaluateState();
  if(!stats.frozen){if(isInfeasible)stats.deadEnds++;}
  render();
- if(isInfeasible)return setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue; its assignment will be marked invalid.");
+ if(isInfeasible)return undoRequired();
  if(grid.every(row=>row.every(x=>x>0))){
   const solved=isSolved();setStatus(solved?"✓ Solved! All rows, columns and clues match.":"Grid filled, but rows, columns or edge clues do not match.");
   if(solved)freezeStatistics();
@@ -512,19 +655,19 @@ function setCell(value){
 function showSolution(){
  if(!$("statistics").hidden)return;
  confirmLoad();
- if(moves[moves.length-1]?.type==="solution"){$("undo").click();return;}
+ if(showingSolution()){undoMove();return;}
+ if(!canShowSolution()||mpCooldown)return;
  if(isSolved())return setStatus("Puzzle already solved.");
  if(!solutionKnown||solution.length!==n||!solution.every(row=>Array.isArray(row)&&row.length===n))return setStatus("Solution is unavailable for this imported puzzle.");
  if(grid.every((row,r)=>row.every((value,c)=>value===solution[r][c])))return setStatus("Puzzle already solved.");
  if(!stats.frozen)stats.solutionPeeked=true;
- history.push(snapshotState());
- moves.push({type:"solution",checked:new Set(checked),priorLastMove:lastMove});
+ recordMove({type:"solution",checked:new Set(checked),priorLastMove:lastMove});
  grid=solution.map(row=>row.slice());
  lastMove=-1;selected=-1;checked.clear();
  invalidCandidates=new Map();isInfeasible=false;diagnostics={empty:[],clues:[],missing:[]};
  closePicker();render();setStatus("Solution shown. Undo restores your previous board.");
 }
-function checkOne(i){if(!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
+function checkOne(i){if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
 function render(){
  const solved=isSolved(),b=$("board");
  b.style.setProperty("--n",n);b.style.setProperty("--count",n+2);b.replaceChildren();$("heading").textContent="Skyscrapers";
@@ -546,8 +689,8 @@ function render(){
     }
    }else e.textContent=grid[r][c];
    const noteText=!autoDomains&&!grid[r][c]&&marks?.size?" pencil marks "+[...marks].sort((a,b)=>a-b).join(", "):"";
-   e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText);
-   e.onclick=()=>{confirmLoad();selected=i;render();if(grid[r][c])setStatus(initial[r][c]?"Given cells cannot be changed.":"Already filled. Only Undo can remove your last move.");};
+   const yellow=solutionMismatch(i),wrong=!showingSolution()&&isWrongAssignment(i);if(yellow)e.classList.add("solution-mismatch");if(wrong)e.classList.add("mp-wrong");e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText+(yellow?" corrected assignment":wrong?" incorrect assignment":""));
+   e.onclick=()=>{if(!gameCanPlay()||showingSolution()||mpCooldown)return;confirmLoad();selected=i;render();if(grid[r][c]&&!isInfeasible)setStatus(filledMessage(r,c));};
    e.ondblclick=()=>openPicker(i);b.append(e);
   }
   clue(3*n+r);
@@ -559,17 +702,20 @@ function render(){
  for(let v=1;v<=n;v++){
   const e=document.createElement("button"),r=Math.floor(selected/n),c=selected%n;
   e.textContent=v;
-  e.disabled=selected<0||!!grid[r]?.[c]||((autoDomains||!pencilMode)&&!isValid(r,c,v));
+  updateNumberButton(e,v);
   e.setAttribute("aria-pressed",String(!autoDomains&&pencilMode&&!!manualCandidates.get(selected)?.has(v)));
-  e.onclick=()=>setCell(v);pad.append(e);
+  e.onclick=()=>enterHeight(v);pad.append(e);
  }
  $("pencil").replaceChildren(document.createTextNode(pencilMode?"Use Pen (":"Use Pencil ("),Object.assign(document.createElement("strong"),{textContent:"t"}),document.createTextNode(")"));
- $("pencil").setAttribute("aria-pressed",String(pencilMode));
- $("domains").textContent=autoDomains?"Domains: Auto":"Domains: Manual";
- $("domains").setAttribute("aria-pressed",String(autoDomains));
- const locked=!$("statistics").hidden;
+ $("pencil").hidden=autoDomains;$("pencil").setAttribute("aria-pressed",String(pencilMode));
+ $("domains").textContent="Assist: "+assistMode[0].toUpperCase()+assistMode.slice(1);
+ const locked=!$("statistics").hidden||!gameCanPlay()||showingSolution();
  if(locked){b.querySelectorAll("button").forEach(button=>button.disabled=true);pad.querySelectorAll("button").forEach(button=>button.disabled=true);}
- for(const id of ["undo","show-solution","pencil","domains"])$(id).disabled=locked||(id==="show-solution"&&!solutionKnown)||(id==="pencil"&&autoDomains);
+ $("undo").disabled=!$("statistics").hidden||!gameCanPlay()||!!mpCooldown;
+ $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ $("pencil").disabled=locked||pencilLocked();
+ $("domains").disabled=locked||!!mpCooldown;
+ $("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;
 }
 function load(){try{const raw=$("puzzle").value.trim();if(/^v1:/.test(raw)){loadById(raw,10000,false,true);return;}const groups=[...raw.matchAll(/"([^"]*)"/g)].map(x=>x[1]);if(!groups.length)throw Error("Expected a quoted clue string.");const a=groups[0].trim().split(/\s+/).map(Number),size=a.length/4;if(!Number.isInteger(size)||size<4||size>9||a.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid clues or size.");const values=groups.length>1?groups[1].trim().split(/\s+/).map(Number):Array(size*size).fill(0);if(values.length!==size*size||values.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid grid.");// Validate the supplied grid before modifying the current game.
  const candidate=Array.from({length:size},(_,r)=>values.slice(r*size,(r+1)*size));
@@ -577,22 +723,44 @@ function load(){try{const raw=$("puzzle").value.trim();if(/^v1:/.test(raw)){load
   for(let k=0;k<size;k++)if((k!==c&&candidate[r][k]===candidate[r][c])||(k!==r&&candidate[k][c]===candidate[r][c]))throw Error("Duplicate initial values.");
  }
  const previous=capturePuzzle();confirmLoad();
- n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
-$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=()=>{confirmLoad();if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");const invalid=isInfeasible;restoreState(history.pop());const move=moves.pop();if(!stats.frozen&&move?.type!=="solution")stats.undos++;lastMove=move?.type==="solution"?move.priorLastMove:(moves.length?moves[moves.length-1].index:-1);
- if(move?.type==="solution"){checked=move.checked;}
- if(invalid&&move&&move.type!=="solution"){if(!invalidCandidates.has(move.index))invalidCandidates.set(move.index,new Set());invalidCandidates.get(move.index).add(move.value)}
+ n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
+$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)undoMove();};$("redo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)redoMove();};$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
+function undoMove(){
+ confirmLoad();if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");
+ const invalid=isInfeasible,move=moves.pop();
+ redoHistory.push({state:snapshotState(),move,lastMove,checked:new Set(checked)});
+ restoreState(history.pop());
+ if(!stats.frozen&&move?.type!=="solution")stats.undos++;
+ lastMove=move?.type==="solution"?move.priorLastMove:(moves.length?moves[moves.length-1].index:-1);
+ if(move?.type==="solution"){checked=move.checked;markSolutionMismatches();}
+ if(invalid&&move&&move.type!=="solution"&&move.type!=="reveal"&&assistMode!=="off"){
+  if(!invalidCandidates.has(move.index))invalidCandidates.set(move.index,new Set());
+  invalidCandidates.get(move.index).add(move.value);
+ }
  isInfeasible=evaluateState();if(move?.type!=="solution")checked.clear();closePicker();render();
  if(isInfeasible)setStatus("Contradiction remains after undo: "+diagnosticMessage()+". Undo again to continue.");
- else setStatus(move?.type==="solution"?"Solution reveal undone.":invalid?"Invalid assignment undone and excluded from its cell's domain.":"Move undone.")};$("pencil").onclick=()=>{confirmLoad();if(autoDomains)return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
+ else setStatus(move?.type==="solution"?"Solution hidden. Incorrect assignments are marked red.":invalid?(assistMode==="off"?"Invalid move undone.":"Invalid move undone. That height is now ruled out for this cell."):"Move undone.");
+}
+function redoMove(){
+ if(!redoHistory.length||showingSolution())return;
+ confirmLoad();const entry=redoHistory.pop();history.push(snapshotState());restoreState(entry.state);
+ moves.push(entry.move);lastMove=entry.lastMove;checked=entry.checked;
+ isInfeasible=evaluateState();closePicker();render();
+ if(isInfeasible)return undoRequired();
+ if(entry.move.type==="solution")return setStatus("Solution shown. Undo restores your previous board.");
+ if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}
+ else setStatus("Move redone.");
+}
 function closePicker(){$("picker").hidden=true}
 function openPicker(i){
- if(!$("statistics").hidden)return;
+ if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
+ if(isInfeasible)return undoRequired();
  confirmLoad();
  const r=Math.floor(i/n),c=i%n;selected=i;render();
- if(grid[r][c])return setStatus(initial[r][c]?"Given cells cannot be changed.":"Already filled. Only Undo can remove your last move.");
+ if(!cellEditable(r,c))return setStatus(filledMessage(r,c));
  const cell=$("board").querySelectorAll(".cell")[i],rect=cell.getBoundingClientRect(),picker=$("picker"),pad=$("picker-pad");
  pad.replaceChildren();$("picker-title").textContent="Row "+(r+1)+" · Column "+(c+1);
- for(let v=1;v<=n;v++){const btn=document.createElement("button");btn.textContent=v;btn.disabled=(autoDomains||!pencilMode)&&!isValid(r,c,v);btn.onclick=()=>{closePicker();setCell(v)};pad.append(btn)}
+ for(let v=1;v<=n;v++){const btn=document.createElement("button");btn.textContent=v;updateNumberButton(btn,v);btn.onclick=()=>enterHeight(v);pad.append(btn)}
  picker.hidden=false;
  const w=picker.offsetWidth,h=picker.offsetHeight;
  // Center over the clicked cell; clamp to viewport near edges and on phones.
@@ -603,7 +771,34 @@ function openPicker(i){
 $("picker-close").onclick=closePicker;
 document.addEventListener("pointerdown",e=>{if(!$("picker").hidden&&!$("picker").contains(e.target)&&!e.target.closest(".cell"))closePicker()});
 window.addEventListener("resize",closePicker);
-$("domains").onclick=()=>{confirmLoad();autoDomains=!autoDomains;if(autoDomains){pencilMode=false;if(!stats.frozen)stats.domainAssist=true;}closePicker();render();setStatus(autoDomains?"Auto domains: showing calculated candidates.":"Manual domains: showing your pencil notes.");};
+function renderAssistOptions(){
+ const empty=emptyPlayerGrid();
+ for(const input of $("assist-dialog").querySelectorAll('input[name="assist-mode"]')){
+  input.checked=input.value===assistMode;
+  input.disabled=!empty&&((input.value==="off")!==(assistMode==="off"));
+ }
+ $("assist-dead-ends").disabled=assistMode!=="off";
+ $("assist-dead-ends").checked=deadEndDetection;
+ $("assist-note").hidden=empty;
+}
+function selectAssist(mode){
+ if(!["off","light","full"].includes(mode)||(!emptyPlayerGrid()&&((mode==="off")!==(assistMode==="off"))))return;
+ if(mode!==assistMode){
+  assistMode=mode;autoDomains=mode==="full";
+  if(autoDomains){pencilMode=false;}
+  if(mode!=="off"){deadEndDetection=true;if(!stats.frozen)stats.domainAssist=true;}
+  else invalidCandidates=new Map();
+  redoHistory=[];isInfeasible=evaluateState();
+  render();
+ }
+ renderAssistOptions();
+}
+$("domains").onclick=()=>{confirmLoad();if(!gameCanPlay()||mpCooldown)return;closePicker();renderAssistOptions();$("assist-dialog").showModal();};
+$("assist-dialog").onchange=e=>{
+ if(e.target.name==="assist-mode")selectAssist(e.target.value);
+ else if(e.target.id==="assist-dead-ends"&&assistMode==="off"){deadEndDetection=e.target.checked;isInfeasible=evaluateState();render();if(isInfeasible)undoRequired();else setStatus("Dead-end detection "+(deadEndDetection?"on.":"off."));}
+};
+$("assist-close").onclick=()=>$("assist-dialog").close();
 $("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});$("copy").onclick=async()=>{let s=puzzleText();$("puzzle").value=s;try{await navigator.clipboard.writeText(s);setStatus("Puzzle copied.")}catch{setStatus("Puzzle shown in text box; copy it from there.")}};
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
@@ -618,7 +813,7 @@ function finishPencilKey(restoreOnBlur=false){
   setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");
  }
 }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!$("picker").hidden)closePicker();setCell(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
+document.addEventListener("keydown",e=>{if($("assist-dialog").open)return;if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){$("redo").click();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
 document.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="t")finishPencilKey();if(e.key.toLowerCase()==="u"&&undoKeyDownAt!==null){const pressedAt=undoKeyDownAt;undoKeyDownAt=null;if(performance.now()-pressedAt<250&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&$("statistics").hidden&&!["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))$("undo").click();}});
 window.addEventListener("blur",()=>{finishPencilKey(true);undoKeyDownAt=null;});
 updateAvailability();beginStartup();
