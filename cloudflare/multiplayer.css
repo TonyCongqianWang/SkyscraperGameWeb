@@ -165,6 +165,10 @@
    player roster a clearer separation from the settings above. */
 #mp-panel .mp-mode + .mp-assist{margin-top:-8px}
 #mp-panel #mp-start{margin-top:12px}
+/* A brighter gold primary action, distinct from the neutral sand controls. */
+#mp-panel #mp-start:not(:disabled){background:#f5bf55;border-color:#c58c29;color:#35240d;box-shadow:0 2px 4px #80511520}
+#mp-panel #mp-start:not(:disabled):hover{background:#ffcb66;border-color:#b67d1e}
+#mp-panel #mp-start:not(:disabled):active{background:#eeb044}
 #mp-panel .mp-roster{border-top:2px solid #c9ac7d;padding-top:16px;margin-top:8px}
 @media(min-width:621px){
   #mp-game[hidden] ~ .mp-sidebar #mp-panel .mp-roster{
