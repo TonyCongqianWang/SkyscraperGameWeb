@@ -45,14 +45,14 @@
 #mp-panel .mp-header h2 { font-size:clamp(23px, 3vw, 30px) }
 #mp-join { display:grid; gap:8px }
 #mp-join label { margin-top:4px; font-size:13px }
-#mp-join input { min-width:0; border-color:#c9ac7d; background:#fffaf0; color:inherit }
+#mp-join input { min-width:0; border-color:var(--theme-border); background:var(--theme-cell); color:inherit }
 .mp-field { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:8px }
 .mp-buttons { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-top:6px }
 #mp-panel .primary { min-height:40px; margin:0 }
 #mp-panel .mp-field button, #mp-panel .mp-room-bar button, #mp-leave { width:auto }
-#mp-panel .mp-secondary { background:#fff4df; border-color:#c9ac7d }
-#mp-panel .mp-secondary:hover { background:#f0dfbd }
-#mp-panel :is(button,input):focus-visible { outline:2px solid #805115; outline-offset:3px }
+#mp-panel .mp-secondary { background:var(--theme-sand); border-color:var(--theme-border) }
+#mp-panel .mp-secondary:hover { background:var(--theme-sand-strong) }
+#mp-panel :is(button,input):focus-visible { outline:2px solid var(--theme-link); outline-offset:3px }
 
 #mp-room { display:grid; gap:14px }
 .mp-room-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
@@ -68,8 +68,8 @@
   gap:8px;
   font-size:13px;
 }
-.mp-slider output { color:#805115; font-weight:750 }
-.mp-slider input { height:26px; padding:0; margin:0; accent-color:#99651e; cursor:pointer }
+.mp-slider output { color:var(--theme-link); font-weight:750 }
+.mp-slider input { height:26px; padding:0; margin:0; accent-color:var(--theme-gold-accent); cursor:pointer }
 .mp-slider input:disabled { cursor:default; opacity:.72 }
 #mp-leave { justify-self:start }
 
@@ -78,77 +78,30 @@
 .mp-mode-options {
   display:grid;
   grid-template-columns:repeat(3, minmax(0, 1fr));
-  border:1px solid #c9ac7d;
+  border:1px solid var(--theme-border);
   border-radius:10px;
-  background:#fff4df;
+  background:var(--theme-sand);
 }
 .mp-mode-options label { position:relative; min-width:0; text-align:center }
-.mp-mode-options label+label { border-left:1px solid #c9ac7d }
+.mp-mode-options label+label { border-left:1px solid var(--theme-border) }
 .mp-mode-options input { position:absolute; inset:0; margin:0; height:100%; opacity:0; cursor:pointer }
 .mp-mode-options input:disabled { cursor:default }
 .mp-mode-options span { display:block; min-height:36px; padding:9px 3px }
-.mp-mode-options input:checked+span { background:#e7d0a4 }
+.mp-mode-options input:checked+span { background:var(--theme-primary);box-shadow:inset 0 1px 0 var(--theme-highlight) }
 .mp-mode-options label:first-child span { border-radius:9px 0 0 9px }
 .mp-mode-options label:last-child span { border-radius:0 9px 9px 0 }
-.mp-mode-options input:focus-visible+span { outline:2px solid #805115; outline-offset:2px }
+.mp-mode-options input:focus-visible+span { outline:2px solid var(--theme-link); outline-offset:2px }
 .mp-mode:disabled .mp-mode-options { opacity:.76 }
 
-.mp-assist {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  padding:6px 0;
-  border-top:1px solid #e9dfcf;
-  font-size:13px;
-  font-weight:650;
-}
-#mp-panel [role=switch] {
-  display:inline-flex;
-  align-items:center;
-  justify-content:flex-end;
-  gap:8px;
-  min-height:38px;
-  padding:2px 0 2px 8px;
-  border:0;
-  background:transparent;
-  color:inherit;
-  font:inherit;
-  cursor:pointer;
-}
-#mp-panel [role=switch]:disabled { cursor:default; color:#665f56 }
-#mp-panel [role=switch]:disabled .mp-switch-track { background:#e5e0d9; border-color:#a29a8d }
-#mp-panel [role=switch][aria-checked=true]:disabled .mp-switch-track { background:#a29a8d; border-color:#80786c }
-.mp-switch-track {
-  display:flex;
-  align-items:center;
-  width:40px;
-  height:24px;
-  padding:2px;
-  border:1px solid #bb995c;
-  border-radius:999px;
-  background:#e9dfcf;
-}
-.mp-switch-track::before {
-  content:"";
-  width:18px;
-  height:18px;
-  border:1px solid #bb995c;
-  border-radius:50%;
-  background:#fffdfa;
-}
-#mp-panel [role=switch][aria-checked=true] .mp-switch-track { justify-content:flex-end; background:#99651e; border-color:#805115 }
-#mp-panel [role=switch][aria-checked=true] .mp-switch-track::before { border-color:#fffdfa }
-
-.mp-table-frame { border:1px solid #d8c8ae; border-radius:10px; overflow:hidden }
+.mp-table-frame { border:1px solid var(--theme-border); border-radius:10px; overflow:hidden }
 .mp-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
 .mp-table th, .mp-table td { padding:8px 10px; text-align:left; overflow-wrap:anywhere }
-.mp-table th { background:#f0dfbd; color:#4d361a; font-size:12px }
-.mp-table td { border-top:1px solid #e9dfcf }
-.mp-table tr:nth-child(even) { background:#fff9ed }
+.mp-table th { background:var(--theme-sand-strong); color:var(--theme-text); font-size:12px }
+.mp-table td { border-top:1px solid var(--theme-divider) }
+.mp-table tr:nth-child(even) { background:var(--theme-panel) }
 .mp-table :is(th,td):last-child { text-align:right }
-.mp-table .mp-player-role { display:block; text-align:left; color:#66523a; font-size:11px }
-.mp-player-status { color:#66523a }
+.mp-table .mp-player-role { display:block; text-align:left; color:var(--theme-muted); font-size:11px }
+.mp-player-status { color:var(--theme-muted) }
 .mp-player-status.online, .mp-player-status.finished { color:#255c38 }
 .mp-ranking :is(th,td) { padding-inline:7px }
 .mp-ranking :is(th,td):not(:nth-child(2)) { overflow-wrap:normal }
@@ -160,46 +113,80 @@
 #mp-clock { margin-left:auto; font-size:13px; font-weight:650; font-variant-numeric:tabular-nums }
 #mp-clock:empty { display:none }
 
-#pad button.mp-cooling, #picker-pad button.mp-cooling {
-  opacity:1;
-  background-image:linear-gradient(#d7d1c7,#d7d1c7);
-  background-repeat:no-repeat;
-  animation:mp-refill 1s linear both;
-  animation-delay:var(--mp-cooldown-offset, 0ms);
-}
-@keyframes mp-refill {
-  from { background-size:100% 100% }
-  to { background-size:100% 0 }
-}
-@media (prefers-reduced-motion:reduce) {
-  #pad button.mp-cooling, #picker-pad button.mp-cooling { animation:none; background-size:100% 100% }
-}
-
 #mp-original[hidden], #mp-game[hidden], #mp-ranking[hidden], #mp-panel [hidden],
-#mp-join[hidden], #mp-room[hidden], #show-solution, #domains, #pencil[hidden], #puzzle-id { display:none!important }
+#mp-join[hidden], #mp-room[hidden], #show-solution[hidden], #domains, #pencil[hidden], #puzzle-id { display:none!important }
 
 @media (max-width:620px) {
   #mp-game[hidden] ~ .mp-sidebar .mp-room-body { grid-template-columns:1fr }
   .mp-table th, .mp-table td { padding:7px 8px }
 }
 
-/* Keep both hints together, in row two with the pen/pencil toggle and
-   alongside Undo in row one when automatic domains hide that toggle. */
-#mp-game .actions {
-  display:grid;grid-template-columns:repeat(3,max-content);gap:6px;justify-content:center;
+/* The history, solution and browse controls share a reserved grid area.
+   Inactive alternatives are invisible (and unfocusable), not removed from
+   layout, so swapping them never moves Pencil, hints or Statistics. */
+#mp-game .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+#mp-game :is(.mp-main-actions,.mp-extra-actions,.mp-hint-actions){display:flex;flex-wrap:nowrap;align-items:center;gap:6px;justify-content:center}
+#mp-game .mp-history-slot{display:grid;grid-template-columns:max-content;align-items:stretch}
+#mp-game .actions .mp-history-slot > *{grid-area:1/1;min-width:0}
+#mp-game .actions .mp-history-slot > .history-actions{display:flex!important;justify-content:center}
+#mp-game .actions .mp-history-slot > #show-solution{display:block!important;width:100%;min-width:max-content}
+#mp-game .actions .mp-history-slot > [hidden]{visibility:hidden;pointer-events:none}
+@media(max-width:900px){
+  #mp-game .actions{flex-direction:column;flex-wrap:nowrap}
+  #mp-game .mp-main-actions,#mp-game .mp-extra-actions{max-width:100%}
 }
-#mp-game .actions #undo {grid-column:1;grid-row:1}
-#mp-game .actions #pencil {grid-column:2;grid-row:1}
-#mp-game .actions #stats-toggle {grid-column:3;grid-row:1;justify-self:stretch}
-#mp-game .mp-hint-actions {display:flex;gap:6px;justify-content:center;grid-column:1/-1;grid-row:2}
-#mp-game .actions:has(#pencil[hidden]) .mp-hint-actions {grid-column:2/4;grid-row:1}
-#mp-game .actions:has(#pencil[hidden]) #stats-toggle {grid-column:1/-1;grid-row:2;justify-self:center}
+@media(max-width:390px){
+  #mp-game .actions button{padding-inline:6px}
+  #mp-game :is(.mp-main-actions,.mp-extra-actions,.mp-hint-actions,.history-actions){gap:4px}
+}
 #mp-game .actions .mp-hint-actions button:disabled {
-  opacity:1;background:#e8e2d7;border-color:#c8c0b3;color:#777;cursor:not-allowed;
+  opacity:1;background:var(--theme-disabled-bg);border-color:var(--theme-disabled-border);color:var(--theme-disabled-text);cursor:not-allowed;
 }
 #mp-game .cell.mp-wrong {background:#ffe0dc!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:#9e211c}
 .mp-hint-setting {display:grid;gap:4px;min-width:0}
 .mp-hint-field {display:grid;grid-template-columns:minmax(0,1fr) 4em;gap:8px;align-items:center}
-.mp-hint-field input[type=range] {padding:0;margin:0;height:26px;accent-color:#99651e}
-.mp-hint-field input[type=text] {min-width:0;padding:5px;text-align:center;background:#fffaf0;border-color:#c9ac7d;font-variant-numeric:tabular-nums}
+.mp-hint-field input[type=range] {padding:0;margin:0;height:26px;accent-color:var(--theme-gold-accent)}
+.mp-hint-field input[type=text] {min-width:0;padding:5px;text-align:center;background:var(--theme-cell);border-color:var(--theme-border);font-variant-numeric:tabular-nums}
 .mp-hint-note {font-size:11px}
+
+.mp-grants{display:grid;gap:4px;font-size:12px;font-weight:600}.mp-grants>div{display:flex;gap:6px}.mp-grants button{flex:1;padding:6px;border:1px solid var(--theme-gold-border);border-radius:8px;background:var(--theme-sand);cursor:pointer;font:inherit}.mp-grants button:disabled{opacity:.5;cursor:default}
+
+#mp-next-puzzle[hidden]{display:none!important}#mp-next-puzzle{margin-top:12px}
+
+/* Equal-height inline assist controls and explicit section separators. */
+.mp-setting-divider{border:0;border-top:1px solid var(--theme-divider);width:100%;margin:0}
+.mp-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.mp-mode-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.mp-mode-label{font-size:13px;font-weight:650}
+.mp-mode-options{width:clamp(114px,47%,156px);flex-shrink:0}
+.mp-mode-options span{min-height:30px;padding:6px 2px;font-size:12px}
+#mp-panel .mp-assist{border-top:0;padding:0;min-height:44px}
+/* Keep the two assist rows visually grouped; give the round action and
+   player roster a clearer separation from the settings above. */
+#mp-panel .mp-mode + .mp-assist{margin-top:-8px}
+#mp-panel #mp-start{margin-top:12px}
+/* Primary actions share the same theme as singleplayer. */
+#mp-panel #mp-start:not(:disabled),#mp-panel #mp-create:not(:disabled),#mp-panel #mp-next:not(:disabled),#mp-next-puzzle:not(:disabled){background:var(--theme-primary);border-color:var(--theme-gold-border);color:var(--theme-text);box-shadow:var(--theme-action-shadow)}
+#mp-panel #mp-start:not(:disabled):hover,#mp-panel #mp-create:not(:disabled):hover,#mp-panel #mp-next:not(:disabled):hover,#mp-next-puzzle:not(:disabled):hover{background:var(--theme-primary-hover)}
+#mp-panel #mp-start:not(:disabled):active,#mp-panel #mp-create:not(:disabled):active,#mp-panel #mp-next:not(:disabled):active,#mp-next-puzzle:not(:disabled):active{background:var(--theme-primary-active)}
+#mp-panel .mp-roster{border-top:2px solid var(--theme-gold-border);padding-top:16px;margin-top:8px}
+@media(min-width:621px){
+  #mp-game[hidden] ~ .mp-sidebar #mp-panel .mp-roster{
+    border-top:0;border-left:2px solid var(--theme-gold-border);padding-top:0;padding-left:16px;margin-top:0;margin-left:4px;
+  }
+}
+#mp-ranking-table.expandable{cursor:pointer}
+#mp-ranking-table.expandable:focus-visible{outline:2px solid var(--theme-link);outline-offset:3px}
+.mp-details-link{display:block;margin:8px 0 0 auto;border:0;background:none;color:var(--theme-link);text-decoration:underline;cursor:pointer;font:inherit;font-size:12px}
+.mp-details-link[hidden]{display:none}
+#mp-ranking-dialog{width:min(1100px,calc(100% - 24px));max-height:85dvh;border:1px solid var(--theme-border);border-radius:12px;padding:16px;background:var(--theme-panel);color:var(--theme-text);overflow:auto}
+#mp-ranking-dialog::backdrop{background:#0007}
+#mp-ranking-dialog header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#mp-ranking-dialog h2{margin:0}
+#mp-ranking-close{border:0;background:transparent;font-size:26px;cursor:pointer;color:var(--theme-link)}
+.mp-details-scroll{overflow:auto;max-height:65dvh;border:1px solid var(--theme-border);border-radius:8px}
+.mp-details-scroll .mp-table th,.mp-details-scroll .mp-table td{white-space:nowrap;text-align:left}
+.mp-details-scroll .mp-table th{position:sticky;top:0}
+.mp-details-scroll small{display:block;color:var(--theme-muted)}
+#mp-finish-place{font-weight:750;color:var(--theme-link);text-align:center;margin:12px 0 0;min-height:36px;display:grid;place-items:center}
+#mp-finish-place[hidden]{display:none!important}

@@ -1,19 +1,20 @@
 import {DurableObject} from "cloudflare:workers";
 import {handleApi, LEVELS, json} from "./api.mjs";
-import {matchesSolution, roomView, validHintLimit, consumeHint, hintView} from "./validation.mjs";
+import {matchesSolution, roomView, validHintLimit, consumeHint, hintView, grantHint, validPuzzleCount, roundPuzzles, playerProgress, playerPuzzle, validBoard} from "./validation.mjs";
 
 const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
 const JOIN_TIMEOUT = 15_000;
 const MAX_PLAYERS = 24;
 const assistModes = ["off", "light", "full"];
-const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true, reveals: 0, checks: 0};
+const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true, reveals: 0, checks: 0, puzzleCount: 1};
 const validSettings = s => s && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
   LEVELS.includes(s.difficulty) &&
   (s.domainAssist === undefined ? typeof s.autoDomains === "boolean" : assistModes.includes(s.domainAssist)) &&
   (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean") &&
   (s.reveals === undefined || validHintLimit(s.reveals)) &&
-  (s.checks === undefined || validHintLimit(s.checks));
+  (s.checks === undefined || validHintLimit(s.checks)) &&
+  (s.puzzleCount === undefined || validPuzzleCount(s.puzzleCount));
 const validToken = t => typeof t === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(t);
 function nameFor(value) {
@@ -55,6 +56,7 @@ export class GameRoom extends DurableObject {
     this.room = null;
     this.tail = Promise.resolve();
     this.messageLimits = new WeakMap();
+    this.progressLimits = new WeakMap();
     ctx.blockConcurrencyWhile(async () => {
       this.room = await ctx.storage.get("room") || null;
     });
@@ -127,23 +129,21 @@ export class GameRoom extends DurableObject {
         ws.close(1009, "Invalid message");
         return;
       }
-      let limit = this.messageLimits.get(ws);
+      let message;
+      try { message=JSON.parse(raw); } catch {}
+      const progressMessage=message?.type==="progress";
+      const limits=progressMessage?this.progressLimits:this.messageLimits;
+      let limit = limits.get(ws);
       if (!limit || receivedAt - limit.since >= 10_000) {
         limit = {since: receivedAt, count: 0};
-        this.messageLimits.set(ws, limit);
+        limits.set(ws, limit);
       }
-      if (++limit.count > 30) {
+      if (++limit.count > (progressMessage?150:30)) {
         ws.close(1008, "Message limit exceeded");
         return;
       }
 
       try {
-        let message;
-        try {
-          message = JSON.parse(raw);
-        } catch {
-          throw new RoomError("Invalid message");
-        }
         if (!message || typeof message.type !== "string") throw new RoomError("Invalid message");
         const session = ws.deserializeAttachment();
         if (session?.playerId) {
@@ -179,11 +179,28 @@ export class GameRoom extends DurableObject {
         });
       } else {
         if (message.create === true) throw new RoomError("Room already exists", 4004);
-        if (room.phase !== "lobby") throw new RoomError("Join after the round");
-        if (room.players.length >= MAX_PLAYERS) throw new RoomError("Room is full");
+        if (room.phase === "finished") throw new RoomError("Join after the round");
+        if (room.players.filter(p=>!p.left).length >= MAX_PLAYERS || (room.round?.participants.length??0)>=MAX_PLAYERS) throw new RoomError("Room is full");
         room.players.push(player);
+        if(room.round){
+         room.round.participants.push(player.id);
+         (room.round.progress??={})[player.id]={index:0,completed:[],startedAt:room.round.startAt,board:null};
+        }
+        if(!room.host)room.host=player.id;
         await this.save(room);
       }
+    }
+
+    if(player.left || (room&&room.round&&["countdown","running"].includes(room.phase)&&!room.round.participants.includes(player.id))){
+      if(room.players.filter(p=>!p.left).length>=MAX_PLAYERS&&player.left)throw new RoomError("Room is full");
+      if(room.round&&["countdown","running"].includes(room.phase)&&!room.round.participants.includes(player.id)){
+       if(room.round.participants.length>=MAX_PLAYERS)throw new RoomError("Room is full");
+       room.round.participants.push(player.id);
+      }
+      delete player.left;
+      if(room.round?.progress?.[player.id])delete room.round.progress[player.id].leftAt;
+      if(!room.host)room.host=player.id;
+      await this.save(room);
     }
 
     for (const other of this.sockets(ws)) {
@@ -202,12 +219,19 @@ export class GameRoom extends DurableObject {
   async action(ws, message, playerId, receivedAt) {
     const room = structuredClone(this.room);
     const player = room?.players.find(p => p.id === playerId);
-    if (!player) {
+    if (!player || player.left) {
       ws.close(4003, "Room expired");
       return;
     }
     const host = playerId === room.host;
     const round = room.round;
+    const progress=round?playerProgress(round,playerId):null;
+    const count=round?roundPuzzles(round).length:0;
+    const currentPuzzle=round?playerPuzzle(round,playerId):null;
+    const correctIndex=!!round&&(message.puzzleIndex===progress.index||(count===1&&message.puzzleIndex===undefined));
+    const canPlay=!!round&&message.roundId===round.id&&correctIndex&&round.participants.includes(playerId)&&
+      room.phase==="running"&&receivedAt>=round.startAt&&receivedAt<room.deadline&&
+      !round.results.some(result=>result.playerId===playerId)&&progress.completed.length===progress.index;
     switch (message.type) {
       case "settings":
       case "start": {
@@ -218,23 +242,43 @@ export class GameRoom extends DurableObject {
         room.settings = {
           size, difficulty, domainAssist, autoDomains: domainAssist === "full",
           deadEndDetection: domainAssist !== "off" || deadEndDetection !== false,
-          reveals: message.settings.reveals ?? 0, checks: message.settings.checks ?? 0
+          reveals: message.settings.reveals ?? 0, checks: message.settings.checks ?? 0,
+          puzzleCount: message.settings.puzzleCount ?? 1
         };
         if (message.type === "start") await this.startRound(room, ws);
         break;
       }
+      case "progress": {
+        // Board snapshots are private and do not disclose the correctness score during play.
+        if(!canPlay||!validBoard(message.grid,currentPuzzle))return;
+        if(progress.board?.every((value,i)=>value===message.grid[i]))return;
+        progress.board=message.grid.slice();
+        (round.progress??={})[playerId]=progress;
+        await this.save(room);
+        return;
+      }
+      case "advance": {
+        if(!round||message.roundId!==round.id||!correctIndex||!round.participants.includes(playerId)||
+          room.phase!=="running"||receivedAt>=room.deadline||progress.completed.length!==progress.index+1||
+          progress.index+1>=count)throw new RoomError("Next puzzle unavailable");
+        progress.index++;progress.startedAt=receivedAt;progress.board=null;
+        (round.progress??={})[playerId]=progress;
+        if(round.hints?.[playerId])round.hints[playerId].last=null;
+        break;
+      }
       case "hint": {
-        if (!round || message.roundId !== round.id || !round.participants.includes(playerId) ||
-            room.phase !== "running" || receivedAt < round.startAt || receivedAt >= room.deadline ||
-            round.results.some(result => result.playerId === playerId)) {
+        if (!canPlay) {
           throw new RoomError("Hints are unavailable");
         }
         const next = consumeHint(round, playerId, room.settings, message);
         if (!next) throw new RoomError("Invalid hint or no uses remaining");
         (round.hints ??= {})[playerId] = next;
+        const usage=(progress.hintUses??={})[progress.index]??={};
+        usage[message.kind]=(usage[message.kind]??0)+1;
+        (round.progress??={})[playerId]=progress;
         await this.save(room);
         // Only the requesting player receives the result and updated allowance.
-        send(ws, {type: "hint", roundId: round.id, hints: hintView(round, playerId, room.settings, true)});
+        send(ws, {type: "hint", roundId: round.id, ...(count>1?{puzzleIndex:progress.index}:{}), hints: hintView(round, playerId, room.settings, true)});
         return;
       }
       case "submit": {
@@ -245,16 +289,35 @@ export class GameRoom extends DurableObject {
           send(ws, roomView(this.room, playerId, this.online(), Date.now()));
           return;
         }
-        if (room.phase !== "running" || receivedAt < round.startAt || receivedAt >= room.deadline) {
-          throw new RoomError("Round is not running");
+        if (!canPlay) {
+          // A repeated submission of the just-completed puzzle is idempotent.
+          if(correctIndex&&progress.completed.length>progress.index){send(ws,roomView(this.room,playerId,this.online(),Date.now()));return;}
+          throw new RoomError("Round is not running or puzzle is not active");
         }
-        if (!matchesSolution(message.grid, round.puzzle)) {
+        if (!matchesSolution(message.grid, currentPuzzle)) {
           send(ws, {type: "submission", accepted: false, error: "Incorrect solution"});
           return;
         }
-        round.results.push({playerId, name: player.name, finishedAt: receivedAt,
-          elapsedMs: receivedAt - round.startAt});
-        if (round.results.length === round.participants.length) this.finish(room);
+        progress.board=message.grid.slice();
+        progress.completed.push({finishedAt:receivedAt,elapsedMs:receivedAt-(progress.startedAt??round.startAt)});
+        (round.progress??={})[playerId]=progress;
+        if(progress.completed.length===count){
+          round.results.push({playerId,name:player.name,finishedAt:receivedAt,elapsedMs:receivedAt-round.startAt});
+          if(this.allActiveFinished(room))this.finish(room);
+        }
+        break;
+      }
+      case "grant": {
+        if (!host || !round || message.roundId!==round.id || room.phase!=="running" ||
+            receivedAt>=room.deadline || !grantHint(round,room.settings,message.kind))
+          throw new RoomError("Hint grant unavailable");
+        break;
+      }
+      case "reveal-solution": {
+        if (!host || !round || message.roundId!==round.id || room.phase!=="finished" ||
+            round.results.length===round.participants.length)
+          throw new RoomError("Solution reveal unavailable");
+        round.solutionRevealed=true;
         break;
       }
       case "end":
@@ -267,17 +330,32 @@ export class GameRoom extends DurableObject {
         room.phase = "lobby";
         room.round = null;
         room.deadline = Date.now() + DAY;
-        room.players = room.players.filter(p => p.id === room.host || online.has(p.id));
+        room.players = room.players.filter(p => !p.left && (p.id === room.host || online.has(p.id)));
         break;
       }
-      case "leave":
-        if (room.phase !== "lobby" || host) return;
-        room.players = room.players.filter(p => p.id !== playerId);
+      case "leave": {
+        if(room.round){
+         player.left=true;
+         if(room.phase==="running"||room.phase==="countdown"){
+          progress.leftAt=receivedAt;
+          (round.progress??={})[playerId]=progress;
+         }
+        }else room.players=room.players.filter(p=>p.id!==playerId);
+        if(host){
+         const others=room.players.filter(p=>!p.left&&p.id!==playerId);
+         const online=this.online(ws);
+         const connected=others.filter(p=>online.has(p.id));
+         const candidates=connected.length?connected:others;
+         room.host=candidates.length?candidates[Math.floor(Math.random()*candidates.length)].id:null;
+        }
+        if(room.phase==="running"&&this.allActiveFinished(room))this.finish(room);
         await this.save(room);
         ws.serializeAttachment(null);
-        ws.close(1000, "Left room");
+        send(ws,{type:"left"});
+        ws.close(1000,"Left room");
         this.broadcast();
         return;
+      }
       default:
         throw new RoomError("Action unavailable in this room state");
     }
@@ -290,25 +368,44 @@ export class GameRoom extends DurableObject {
     const count = await this.env.DB.prepare(
       "SELECT count(*) AS n FROM puzzles WHERE size=? AND difficulty=?"
     ).bind(size, difficulty).first("n");
+    const puzzleCount=room.settings.puzzleCount??1;
     if (!count) throw new RoomError("No puzzles for this size and difficulty");
-    const puzzle = await this.env.DB.prepare(
+    if(count<puzzleCount)throw new RoomError("Not enough distinct puzzles for this round");
+    const offsets=new Set();
+    while(offsets.size<puzzleCount)offsets.add(Math.floor(Math.random()*count));
+    const puzzles=await Promise.all([...offsets].map(offset=>this.env.DB.prepare(
       "SELECT size,difficulty,clues,givens,solution FROM puzzles WHERE size=? AND difficulty=? ORDER BY id LIMIT 1 OFFSET ?"
-    ).bind(size, difficulty, Math.floor(Math.random() * count)).first();
-    if (!puzzle) throw new RoomError("Puzzle bank changed; try again");
+    ).bind(size,difficulty,offset).first()));
+    if(puzzles.some(p=>!p))throw new RoomError("Puzzle bank changed; try again");
 
     const online = this.online();
     if (ws.readyState !== 1) throw new RoomError("Host disconnected");
     room.phase = "countdown";
     room.deadline = Date.now() + 3000;
     room.round = {
-      id: crypto.randomUUID(), revealAt: room.deadline, startAt: null, puzzle, results: [], hints: {},
-      participants: room.players.filter(p => online.has(p.id)).map(p => p.id)
+      id: crypto.randomUUID(), revealAt: room.deadline, startAt: null, puzzles, results: [], hints: {}, progress:{},
+      participants: room.players.filter(p => !p.left && online.has(p.id)).map(p => p.id)
     };
+  }
+
+  allActiveFinished(room){
+    const active=room.round.participants.filter(id=>!room.players.find(p=>p.id===id)?.left);
+    return active.length>0&&active.every(id=>room.round.results.some(r=>r.playerId===id));
   }
 
   finish(room) {
     room.phase = "finished";
     room.round.endedAt = Date.now();
+    // Someone who solved a puzzle but never opened the next one has no
+    // assignments yet on their first unfinished puzzle.
+    for(const id of room.round.participants){
+      const progress=playerProgress(room.round,id);
+      if(progress.completed.length>progress.index&&progress.completed.length<roundPuzzles(room.round).length){
+        progress.index++;progress.board=null;progress.startedAt=room.round.endedAt;
+        (room.round.progress??={})[id]=progress;
+        if(room.round.hints?.[id])room.round.hints[id].last=null;
+      }
+    }
     room.deadline = room.round.endedAt + DAY;
   }
 

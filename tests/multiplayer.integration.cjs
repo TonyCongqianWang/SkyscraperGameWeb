@@ -89,7 +89,7 @@ function verifyPublic(messages, ...tokens) {
   for (const token of tokens) assert.ok(!raw.includes(token));
 }
 
-test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 75000}, async t => {
+test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 110000}, async t => {
   const state = await mkdtemp(join(tmpdir(), "skyscraper-test-"));
   let worker;
   const clients = [];
@@ -109,7 +109,9 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
   localWrangler(state, "d1", "execute", "DB", "--command",
     `INSERT INTO puzzles VALUES
        ('fixture',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}'),
-       ('early',4,'hard','${puzzle.clues}','0000000000000000','${canonical}')`);
+       ('early',4,'hard','${puzzle.clues}','0000000000000000','${canonical}'),
+       ('multi-a',4,'medium','${puzzle.clues}','${puzzle.givens}','${canonical}'),
+       ('multi-b',4,'medium','${puzzle.clues}','0000000000000000','${canonical}')`);
   worker = await startWorker(state);
 
   await t.test("room protocol, concurrent finishes, and recovery after runtime restart", async () => {
@@ -155,7 +157,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(countdown.round.startAt, null);
     assert.equal(countdown.round.participants.length, 2);
     const late = await login(room, "Late", false);
-    assert.ok(await late.read(failed("Join after")));
+    const lateCountdown=await late.read(phase("countdown"));
+    assert.equal(lateCountdown.round.participants.length,3);
+    late.send({type:"leave"});await late.read(m=>m.type==="left");
+
     mark = host.mark();
     host.send({type: "settings", settings: {...settings, autoDomains: false}});
     host.send({type: "submit", roundId: countdown.round.id, grid: solution});
@@ -234,6 +239,59 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.deepEqual(second.round.hints, {reveal: 0, check: 0});
     restoredGuest.send({type: "submit", roundId, grid: solution});
     assert.ok(await restoredGuest.read(failed("Not a participant")));
+  });
+
+  await t.test("late joining, host transfer, multi-puzzle progression and detailed results", async () => {
+    const room=code(),host=await login(room,"Leader",true);
+    const lobby=await host.read(phase("lobby"));
+    const guest=await login(room,"Solver",false);
+    const joined=await guest.read(phase("lobby"));
+    host.send({type:"start",settings:{...settings,difficulty:"medium",puzzleCount:2,checks:1,reveals:1}});
+    const running=await host.read(phase("running")),roundId=running.round.id;
+    const late=await login(room,"Late",false);
+    const lateRunning=await late.read(phase("running"));
+    assert.equal(lateRunning.round.puzzleIndex,0);
+    assert.deepEqual(lateRunning.round.puzzle,running.round.puzzle);
+    assert.equal(lateRunning.round.startAt,running.round.startAt);
+    assert.equal(lateRunning.round.participants.length,3);
+    const empty=lateRunning.round.puzzle.givens.slice();
+    const editable=empty.findIndex(v=>!v);
+    empty[editable]=solution[editable]===1?2:1;
+    late.send({type:"progress",roundId,puzzleIndex:0,grid:empty});
+    late.send({type:"hint",roundId,puzzleIndex:0,kind:"check",index:editable,value:empty[editable]});
+    await late.read(m=>m.type==="hint");
+    late.close();
+    const restored=await login(room,"Late",false,late.token);
+    const restoredState=await restored.read(phase("running"));
+    assert.equal(restoredState.you,lateRunning.you);
+    assert.deepEqual(restoredState.round.myBoard,empty);
+    assert.equal(restoredState.round.hints.check,0);
+    assert.equal(restoredState.round.hints.last.correct,false);
+    host.send({type:"leave"});await host.read(m=>m.type==="left");
+    const transferred=await guest.read(m=>phase("running")(m)&&m.host!==lobby.you);
+    assert.ok([joined.you,lateRunning.you].includes(transferred.host));
+    const newHost=transferred.host===joined.you?guest:restored;
+    const mark=guest.mark();
+    guest.send({type:"submit",roundId,puzzleIndex:0,grid:solution});
+    const first=await guest.read(m=>m.type==="state"&&m.round?.puzzleFinished&&m.round.completed===1,mark);
+    assert.equal(first.round.results.length,0);
+    assert.equal(first.round.completedPuzzles,undefined);
+    guest.send({type:"advance",roundId,puzzleIndex:0});
+    const next=await guest.read(m=>phase("running")(m)&&m.round.puzzleIndex===1,mark);
+    assert.notDeepEqual(next.round.puzzle.givens,first.round.puzzle.givens);
+    guest.send({type:"submit",roundId,puzzleIndex:1,grid:solution});
+    const solved=await guest.read(m=>resultCount(1)(m)&&m.round.completedPuzzles?.length===2,mark);
+    assert.equal(solved.round.ranking.find(r=>r.playerId===joined.you).rank,1);
+    assert.equal(solved.round.completedPuzzles.length,2);
+    assert.equal(solved.round.details,undefined);
+    newHost.send({type:"end"});
+    const finished=await guest.read(phase("finished"),mark);
+    const loser=finished.round.details.find(r=>r.playerId===lateRunning.you);
+    assert.equal(loser.correct,-1);
+    assert.equal(loser.checks,1);
+    assert.equal(loser.puzzles[0].checks,1);
+    assert.equal(loser.puzzles[1].elapsedMs,null);
+    assert.equal(finished.round.details.find(r=>r.playerId===joined.you).puzzles.length,2);
   });
 
   await t.test("desktop and mobile gameplay, ranking updates, and refresh", async b => {
@@ -369,6 +427,24 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await bob.locator(".mp-sidebar").evaluate(element => getComputedStyle(element).overflowY), "visible");
 
     const squares = page => page.locator("#board .cell");
+    const actionLayout = page => page.evaluate(() => {
+      const rect = id => {
+        const {x,y,width,height}=document.querySelector(id).getBoundingClientRect();
+        return {x,y,width,height};
+      };
+      return {main:rect(".mp-main-actions"),extra:rect(".mp-extra-actions"),slot:rect(".mp-history-slot"),
+        undo:rect("#undo"),redo:rect("#redo"),pencil:rect("#pencil"),
+        hints:rect(".mp-hint-actions"),statistics:rect("#stats-toggle")};
+    });
+    const checkMobileRows = async (page,hasPencil) => {
+      const r=await actionLayout(page);
+      assert.equal(r.undo.y,r.redo.y);
+      if(hasPencil)assert.equal(r.undo.y,r.pencil.y);
+      assert.ok(r.extra.y>=r.main.y+r.main.height);
+      assert.ok(r.hints.y>=r.extra.y);
+      assert.ok(r.statistics.y>=r.extra.y);
+    };
+    await checkMobileRows(bob,true);
     // A partial sightline stays playable. A completed sightline is compared directly.
     const visibility = await alice.evaluate(() => {
       const currentGrid = grid, currentClues = clues, currentDiagnostics = diagnostics;
@@ -386,6 +462,13 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     });
     assert.deepEqual(visibility, {partial: false, complete: true, reason: "visibility clue mismatch"});
 
+    // Rapid consecutive clicks on different squares must only select the second.
+    const firstCell=await squares(bob).nth(0).boundingBox(),secondCell=await squares(bob).nth(1).boundingBox();
+    await bob.mouse.click(firstCell.x+firstCell.width/2,firstCell.y+firstCell.height/2);
+    await bob.mouse.click(secondCell.x+secondCell.width/2,secondCell.y+secondCell.height/2);
+    assert.equal(await bob.locator("#picker").isVisible(),false);
+    assert.equal(await bob.evaluate(()=>selected),1);
+    // A real double-click still opens the picker after a board rerender.
     await squares(bob).nth(0).dblclick();
     const wrongHeight = bob.locator("#picker-pad button").getByText("3", {exact: true});
     assert.equal(await wrongHeight.isEnabled(), true);
@@ -425,7 +508,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await squares(alice).nth(i).click();
       await alice.keyboard.press(canonical[i]);
     }
-    await bob.locator("#mp-results tr").filter({hasText: /Alice.*Finished/}).waitFor();
+    await bob.locator("#mp-results tr").filter({hasText: /Alice.*(?:Winner|Finished)/}).waitFor();
     assert.ok(await selected.evaluate(element => element.isConnected));
     assert.ok(await bob.locator("#picker").isVisible());
     await bob.locator("#picker-pad button").getByText("1", {exact: true}).tap();
@@ -434,7 +517,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await bob.locator("#picker-pad button").getByText(canonical[i], {exact: true}).tap();
     }
     for (const page of [alice, bob]) {
-      await page.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*Finished")}).waitFor();
+      await page.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*(?:Winner|Finished)")}).waitFor();
     }
     assert.deepEqual(await alice.locator("#mp-results tr").allTextContents(),
       (await bob.locator("#mp-results tr").allTextContents()).map(row =>
@@ -495,6 +578,22 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await bob.locator("#stats-close").click();
 
     await alice.locator("#mp-end").click();
+    await alice.locator("#mp-review").waitFor();
+    await bob.waitForFunction(()=>mpState.phase==="finished");
+    const beforeReview=await actionLayout(bob);
+    await alice.locator("#mp-review").click();
+    await bob.locator("#show-solution").waitFor();
+    const afterReview=await actionLayout(bob);
+    for(const key of ["main","extra","slot","pencil","hints","statistics"])
+      assert.deepEqual(afterReview[key],beforeReview[key],"stable review layout: "+key);
+    assert.equal(await bob.locator("#undo").isVisible(),false);
+    await bob.locator("#show-solution").click();
+    assert.equal(await squares(bob).nth(0).evaluate(cell=>cell.classList.contains("solution-mismatch")),true);
+    await bob.locator("#show-solution").click();
+    assert.equal(await squares(bob).nth(0).evaluate(cell=>cell.classList.contains("mp-wrong")),true);
+    const afterHide=await actionLayout(bob);
+    for(const key of ["main","extra","slot","pencil","hints","statistics"])
+      assert.deepEqual(afterHide[key],beforeReview[key],"stable hide layout: "+key);
     await alice.locator("#mp-next").click();
     await alice.getByRole("radio", {name: "Light"}).check();
     await bob.getByRole("radio", {name: "Light", checked: true}).waitFor();
@@ -567,6 +666,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await alice.locator("#mp-start").click();
       await bob.locator("#mp-game").waitFor();
       assert.equal(await bob.locator("#pencil").isVisible(), mode === "Light");
+      await checkMobileRows(bob,mode==="Light");
       assert.equal(await bob.locator(".domain-digit").first().innerText(), mode === "Light" ? "" : "1");
       await squares(bob).nth(0).dblclick();
       await bob.locator("#picker-pad button").getByText("4", {exact: true}).tap();
@@ -591,6 +691,31 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
         assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
       }
     }
+    await alice.locator("#mp-end").click();
+    await alice.locator("#mp-next").click();
+    await alice.locator("#mp-difficulty:enabled").press("ArrowLeft");
+    await bob.locator("#mp-difficulty-out").filter({hasText:/^Medium$/}).waitFor();
+    await alice.locator("#mp-puzzle-count-range").press("ArrowRight");
+    await bob.waitForFunction(()=>mpState.settings.puzzleCount===2);
+    await alice.locator("#mp-start").click();
+    await bob.locator("#mp-game").waitFor();
+    for(let i=0;i<2;i++){
+      await bob.evaluate(values=>{grid=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));render();mpSubmit();},solution);
+      await bob.locator("#statistics").waitFor();
+      if(i===0){await bob.locator("#mp-next-puzzle").click();await bob.waitForFunction(()=>mpPuzzleIndex===1&&!mpState.round.puzzleFinished);}
+    }
+    await bob.locator("#mp-finish-place").filter({hasText:"Winner"}).waitFor();
+    await bob.locator("#stats-close").click();
+    await bob.locator("#mp-previous-puzzle").click();
+    await bob.waitForFunction(()=>mpPuzzleIndex===0);
+    await bob.locator("#mp-browse-next").click();
+    await bob.waitForFunction(()=>mpPuzzleIndex===1);
+    await alice.locator("#mp-end").click();
+    await bob.locator("#mp-ranking-expand").click();
+    await bob.locator("#mp-ranking-dialog").waitFor();
+    assert.match(await bob.locator("#mp-details-head").innerText(),/Puzzle 1.*Puzzle 2/s);
+    assert.match(await bob.locator("#mp-details-body").innerText(),/checks.*reveals/s);
+    await bob.locator("#mp-ranking-close").click();
     assert.deepEqual(errors, []);
   });
 

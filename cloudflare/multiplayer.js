@@ -1,9 +1,7 @@
 
 let mpSocket,mpState,mpRoom="",mpToken="",mpName="",mpRoundId=null,mpPending=false,mpConnected=false,mpOffset=0,mpGen=0,mpAttempts=0,mpRetry,mpPing,mpCreate=false,mpRejected=false;
 let mpDraft=null,mpCategories=null,mpCategoryError=false,mpGeneratedName="";
-let mpAssistMode="off",mpCooldown=null,mpCooldownTimer;
-const MP_COOLDOWN_MS=1000;
-let mpHintPending=false,mpHintSeen=0,mpWrong=new Map();
+let mpHintPending=false,mpHintSeen=0,mpPuzzleIndex=0,mpLastBoardSent=null,mpAdvancePending=false;
 const mpFirstNames=["Ada","Alex","Ari","Emmy","Fin","Ivy","Jules","Kai","Kit","Leo","Lou","Max","Milo","Nico","Nova","Remy","Robin","Sam","Sasha","Sky","Tess","Wren"];
 const mpTitles=["Architect","Builder","Cartographer","Climber","Crafter","Dreamer","Explorer","Gardener","Inventor","Maker","Mason","Navigator","Observer","Pilot","Planner","Ranger","Scribe","Surveyor","Thinker","Tinkerer","Weaver","Wizard"];
 
@@ -36,8 +34,10 @@ function mpSetupNickname(){
  $("mp-reroll").onclick=mpUseGeneratedName;
 }
 
-const mpGet=k=>{try{return sessionStorage.getItem(k);}catch{return null;}};
-const mpPut=(k,v)=>{try{sessionStorage.setItem(k,v);}catch{}};
+// Keep room credentials across reloads/browser restarts; preserve existing
+// session-storage credentials during migration. Board snapshots stay local.
+const mpGet=k=>{try{const session=sessionStorage.getItem(k);if(session!==null)return session;}catch{}try{return localStorage.getItem(k);}catch{return null;}};
+const mpPut=(k,v)=>{try{sessionStorage.setItem(k,v);}catch{}try{localStorage.setItem(k,v);}catch{}};
 const mpNow=()=>performance.now()+mpOffset;
 const mpKey=()=> "skyscraper.room."+mpRoom;
 function mpStatus(text){
@@ -46,93 +46,56 @@ function mpStatus(text){
 }
 function mpSend(m){if(mpSocket?.readyState!==1)return false;mpSocket.send(JSON.stringify(m));return true;}
 function mpResult(s=mpState){return s?.round?.results.find(x=>x.playerId===s.you);}
-function mpCanPlay(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.participants.includes(mpState.you)&&!mpResult()&&!mpPending&&!mpHintPending;}
+function mpOrdinal(rank){
+ const mod=rank%100;
+ return rank+(mod>=11&&mod<=13?"th":({1:"st",2:"nd",3:"rd"}[rank%10]??"th"));
+}
+function mpFinishLabel(rank){return rank===1?"Winner 👑":"Finished "+mpOrdinal(rank);}
+function mpFinishMessage(s=mpState){
+ const rank=s?.round?.ranking?.find(r=>r.playerId===s.you)?.rank;
+ return rank?mpFinishLabel(rank):"Finished";
+}
+function mpCanPlay(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.puzzleIndex===mpPuzzleIndex&&mpState.round.participants.includes(mpState.you)&&!mpResult()&&!mpState.round.puzzleFinished&&!mpPending&&!mpHintPending&&!mpAdvancePending;}
+function mpShouldAdvance(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.puzzleIndex===mpPuzzleIndex&&!!mpState.round.puzzleFinished&&!mpResult();}
+function mpAdvance(){
+ if(!mpShouldAdvance()||mpAdvancePending)return;
+ if(!mpConnected){setStatus("Reconnect to open the next puzzle.");return;}
+ mpSave();mpAdvancePending=true;
+ if(!mpSend({type:"advance",roundId:mpRoundId,puzzleIndex:mpPuzzleIndex}))mpAdvancePending=false;
+ mpRenderReview();
+}
+function mpSyncBoard(){
+ if(!mpCanPlay()||showingSolution()||!grid.length)return;
+ mpSave();
+ if(!mpConnected)return;
+ const flat=grid.flat(),key=flat.join(",");
+ if(key===mpLastBoardSent)return;
+ if(mpSend({type:"progress",roundId:mpRoundId,puzzleIndex:mpPuzzleIndex,grid:flat}))mpLastBoardSent=key;
+}
+function mpBrowse(index){
+ const entry=mpState?.round?.completedPuzzles?.[index];
+ if(!mpResult()||!entry||index===mpPuzzleIndex)return;
+ mpSave();
+ mpApply(mpState,index,entry);
+ stats.frozen=true;stats.elapsedCs=Math.floor(entry.elapsedMs/10);
+ $("mp-finish-place").textContent=mpFinishMessage();$("mp-finish-place").hidden=false;
+ render();setStatus(mpFinishMessage()+" · Puzzle "+(index+1)+" of "+mpState.round.puzzleCount+".");
+}
+function mpBoardKey(){return mpKey()+".board."+mpRoundId+"."+mpPuzzleIndex;}
+function mpCanReviewSolution(){return mpState?.phase==="finished"&&mpState.round?.id===mpRoundId&&!!mpState.round.reviewSolution&&!mpResult()&&solutionKnown;}
+function mpRenderReview(){
+ const available=mpCanReviewSolution();
+ $("show-solution").hidden=!available;
+ const browsing=!!mpResult()&&(mpState?.round?.completedPuzzles?.length??0)>0;
+ $("mp-history").hidden=available||browsing;
+ $("mp-browse").hidden=!browsing;
+ $("mp-previous-puzzle").disabled=!browsing||mpPuzzleIndex===0||!$("statistics").hidden;
+ $("mp-browse-next").disabled=!browsing||mpPuzzleIndex===mpState.round.puzzleCount-1||!$("statistics").hidden;
+ $("mp-next-puzzle").hidden=!mpShouldAdvance();
+ $("mp-next-puzzle").disabled=mpAdvancePending||!mpConnected;
+}
 const mpModeFor=settings=>settings?.domainAssist??(settings?.autoDomains?"full":"off");
 const mpDetectDeadEnds=settings=>mpModeFor(settings)!=="off"||settings?.deadEndDetection!==false;
-
-function mpCellEditable(r,c){
- return grid[r]?.[c]!==undefined&&!initial[r][c]&&
-  (!grid[r][c]||(mpAssistMode==="off"&&!pencilMode));
-}
-
-function mpFilledMessage(r,c){
- if(initial[r][c])return "Given cells cannot be changed.";
- if(mpAssistMode!=="off")return "Already filled. Use Undo to remove your last move.";
- return pencilMode?"Use Pen to replace this height.":"Choose a height to replace this one.";
-}
-
-function mpUpdateNumberButton(button,value){
- const r=Math.floor(selected/n),c=selected%n;
- button.disabled=!!mpCooldown||!mpCanPlay()||!$("statistics").hidden||isInfeasible||
-  !mpCellEditable(r,c)||(mpAssistMode==="full"&&!isValid(r,c,value));
- if(mpCooldown?.value===value){
-  if(!button.classList.contains("mp-cooling")){
-   button.style.setProperty("--mp-cooldown-offset",Math.min(0,mpCooldown.until-performance.now()-MP_COOLDOWN_MS)+"ms");
-   button.classList.add("mp-cooling");
-  }
- }else{
-  button.classList.remove("mp-cooling");
-  button.style.removeProperty("--mp-cooldown-offset");
- }
-}
-
-const mpPencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
-
-function mpRefreshInput(){
- for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
-  mpUpdateNumberButton(button,Number(button.textContent));
- }
- const locked=!mpCanPlay()||!$("statistics").hidden;
- $("undo").disabled=locked||!!mpCooldown;
- $("pencil").disabled=locked||mpPencilLocked();
- mpRenderHints();
-}
-
-function mpClearCooldown(){
- clearTimeout(mpCooldownTimer);
- mpCooldown=null;
-}
-
-function mpRejectHeight(value){
- if(mpCooldown)return;
- mpCooldown={value,until:performance.now()+MP_COOLDOWN_MS};
- mpRefreshInput();
- setStatus("That height is unavailable here.");
- mpCooldownTimer=setTimeout(()=>{
-  mpClearCooldown();
-  mpRefreshInput();
- },MP_COOLDOWN_MS);
-}
-
-function mpEnterHeight(value){
- if(setCell(value)!==false)closePicker();
-}
-
-function mpEvaluateUnassisted(){
- diagnostics={empty:[],clues:[],missing:[],duplicates:false};
- if(!mpDetectDeadEnds(mpState?.settings))return false;
- for(let i=0;i<n;i++){
-  const row=grid[i].filter(Boolean),column=grid.map(row=>row[i]).filter(Boolean);
-  if(new Set(row).size!==row.length||new Set(column).size!==column.length)diagnostics.duplicates=true;
- }
- clues.forEach((clue,i)=>{
-  if(!clue)return;
-  const line=getLine(Math.floor(i/n),i%n);
-  if(line.every(Boolean)&&visible(line)!==clue)diagnostics.clues.push(i);
- });
- return diagnostics.duplicates||diagnostics.clues.length>0;
-}
-
-function mpUnassistedMessage(){
- const problems=[];
- if(diagnostics.duplicates)problems.push("repeated height in a row or column");
- if(diagnostics.clues.length)problems.push("visibility clue mismatch");
- return problems.join(", ");
-}
-
-function mpUndoRequired(){
- setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue.");
-}
 
 function mpHintAvailable(kind){
  const r=Math.floor(selected/n),c=selected%n;
@@ -144,7 +107,7 @@ function mpHintAvailable(kind){
  // Derive usage instead of maintaining a second client-side counter.
 function mpHintUses(kind){
  const remaining=mpState?.round?.hints?.[kind];
- const allowed=mpState?.settings?.[kind==="reveal"?"reveals":"checks"]??0;
+ const allowed=(mpState?.settings?.[kind==="reveal"?"reveals":"checks"]??0)+(mpState?.round?.grants?.[kind]??0);
  return remaining===undefined?0:Math.max(0,allowed-remaining);
 }
 function mpRenderHints(){
@@ -159,7 +122,7 @@ function mpRequestHint(kind){
  const index=selected,value=grid[Math.floor(index/n)][index%n];
  closePicker();
  mpHintPending=true;
- if(!mpSend({type:"hint",roundId:mpRoundId,kind,index,...(kind==="check"?{value}:{})}))mpHintPending=false;
+ if(!mpSend({type:"hint",roundId:mpRoundId,puzzleIndex:mpPuzzleIndex,kind,index,...(kind==="check"?{value}:{})}))mpHintPending=false;
  render();
 }
 function mpApplyHint(hint){
@@ -169,28 +132,22 @@ function mpApplyHint(hint){
  if(grid[r]?.[c]===undefined||initial[r][c])return false;
  if(kind==="check"){
   if(grid[r][c]===value){
-   if(hint.correct)mpWrong.delete(index);else mpWrong.set(index,value);
+   if(hint.correct)wrongAssignments.delete(index);else wrongAssignments.set(index,value);
   }
   render();
   setStatus(hint.correct?"✓ Assignment is correct.":"✗ Assignment is incorrect.");
  }else{
   if(grid[r][c]!==value){
-   history.push(snapshotState());
-   moves.push({type:"reveal",index,value});
+   recordMove({type:"reveal",index,value});
    lastMove=index;grid[r][c]=value;invalidCandidates.delete(index);checked.clear();
    isInfeasible=evaluateState();
   }
-  mpWrong.delete(index);
+  wrongAssignments.delete(index);
   render();
   setStatus(isInfeasible?"Height revealed. Contradiction remains; undo to continue.":"Height revealed.");
  }
  mpSave();
  return true;
-}
-function mpIsWrong(index){
- if(!mpWrong.has(index))return false;
- if(grid[Math.floor(index/n)]?.[index%n]===mpWrong.get(index))return true;
- mpWrong.delete(index);return false;
 }
 function mpHintLimit(value){return Math.min(999,Math.max(0,Number(value)||0));}
 function mpRenderHintSetting(kind,value,editable){
@@ -215,45 +172,61 @@ function mpSetupHintSettings(){
   slider.onkeyup=e=>{if(["Home","End","ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)&&Number(field.value)!==Number(slider.value)){field.value=slider.value;mpSettingsChanged(true);}};
  }
 }
-function mpElapsed(){return stats.frozen?stats.elapsedCs:Math.max(0,Math.floor((mpNow()-(mpState?.round?.startAt??mpNow()))/10));}
+function mpElapsed(){return stats.frozen?stats.elapsedCs:Math.max(0,Math.floor((mpNow()-(mpState?.round?.puzzleStartedAt??mpState?.round?.startAt??mpNow()))/10));}
+function mpRoundElapsed(){return Math.max(0,Math.floor((mpNow()-(mpState?.round?.startAt??mpNow()))/10));}
 function mpSubmit(){
  if(!mpCanPlay()||!isSolved())return;
  mpRejected=false;
  if(!mpConnected){setStatus("Solved locally; reconnect to submit.");return;}
  mpPending=true;render();setStatus("Submitting solution…");
- if(!mpSend({type:"submit",roundId:mpRoundId,grid:grid.flat()})){mpPending=false;render();}
+ if(!mpSend({type:"submit",roundId:mpRoundId,puzzleIndex:mpPuzzleIndex,grid:grid.flat()})){mpPending=false;render();}
 }
 function mpSave(){
- if(!mpRoundId||!grid.length)return;
- mpPut(mpKey()+".board",JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...mpWrong]}));
+ if(!mpRoundId||!grid.length||showingSolution())return;
+ mpPut(mpBoardKey(),JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),redo:redoHistory.map(h=>({state:{grid:h.state.grid,invalid:[...h.state.invalidCandidates].map(([i,v])=>[i,[...v]])},move:h.move,lastMove:h.lastMove,checked:[...h.checked]})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...wrongAssignments]}));
 }
 function mpRestore(){
  try{
-  const b=JSON.parse(mpGet(mpKey()+".board")||"null");
+  const b=JSON.parse(mpGet(mpBoardKey())||(mpPuzzleIndex===0?mpGet(mpKey()+".board"):null)||"null");
   if(b?.id!==mpRoundId||!Array.isArray(b.grid)||b.grid.length!==n||b.grid.some((row,r)=>!Array.isArray(row)||row.length!==n||row.some((v,c)=>!Number.isInteger(v)||v<0||v>n||(initial[r][c]&&initial[r][c]!==v))))return;
   const map=a=>new Map(a.map(([i,v])=>[i,new Set(v)]));
   const restoredHistory=b.history.map(h=>({grid:h.grid,invalidCandidates:map(h.invalid)}));
   const manual=map(b.manual),invalid=map(b.invalid);
-  grid=b.grid;manualCandidates=manual;invalidCandidates=invalid;history=restoredHistory;moves=b.moves;
+  grid=b.grid;manualCandidates=manual;invalidCandidates=invalid;history=restoredHistory;moves=b.moves;redoHistory=(b.redo||[]).map(h=>({state:{grid:h.state.grid,invalidCandidates:map(h.state.invalid)},move:h.move,lastMove:h.lastMove,checked:new Set(h.checked)}));
   lastMove=b.lastMove;selected=b.selected;stats.undos=b.undos;stats.deadEnds=b.deadEnds;
   pencilMode=!autoDomains&&!!b.pencilMode;isInfeasible=evaluateState();
-  mpHintSeen=Number.isInteger(b.hintSeen)?b.hintSeen:0;mpWrong=new Map(b.wrong||[]);
+  mpHintSeen=Number.isInteger(b.hintSeen)?b.hintSeen:0;wrongAssignments=new Map(b.wrong||[]);
+  return true;
  }catch{}
+ return false;
 }
-function mpApply(s){
- const p=s.round.puzzle;
+function mpApply(s,index=s.round.puzzleIndex,entry=null){
+ const p=entry?.puzzle??s.round.puzzle;
+ mpPuzzleIndex=index;mpAdvancePending=false;mpLastBoardSent=null;clearCooldown();
+ $("mp-finish-place").hidden=true;
  ++requestId;confirmLoad();pendingPuzzleId=null;solution=[];solutionKnown=false;
  n=p.size;clues=p.clues.slice();initial=Array.from({length:n},(_,r)=>p.givens.slice(r*n,(r+1)*n));
- grid=initial.map(row=>row.slice());history=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
- checked=new Set();selected=-1;lastMove=-1;mpAssistMode=mpModeFor(s.settings);pencilMode=false;
- mpHintPending=false;mpHintSeen=0;mpWrong=new Map();
- autoDomains=mpAssistMode==="full";
- isInfeasible=evaluateState();stats=freshStatistics();stats.domainAssist=mpAssistMode!=="off";
+ grid=initial.map(row=>row.slice());solutionView=null;history=[];redoHistory=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
+ checked=new Set();selected=-1;lastMove=-1;assistMode=mpModeFor(s.settings);deadEndDetection=mpDetectDeadEnds(s.settings);pencilMode=false;
+ mpHintPending=false;mpHintSeen=0;wrongAssignments=new Map();
+ autoDomains=assistMode==="full";
+ isInfeasible=evaluateState();stats=freshStatistics();
  mpRoundId=s.round.id;mpPending=false;mpRejected=false;
  $("statistics").hidden=true;$("stats-toggle").setAttribute("aria-expanded","false");
- $("source-note").textContent=n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Domain assist: "+mpAssistMode;
- closePicker();toggleHelp(false);mpRestore();$("mp-game").hidden=false;render();
- if(isInfeasible)mpUndoRequired();
+ $("source-note").textContent=(s.round.puzzleCount>1?"Puzzle "+(index+1)+" / "+s.round.puzzleCount+" · ":"")+n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Assist: "+assistMode;
+ closePicker();toggleHelp(false);
+ const restored=mpRestore();
+ // A finished board is authoritative. When local storage is unavailable or
+ // stale, resume the server's latest acknowledged assignments.
+ const authoritative=entry?.board??(s.round.puzzleFinished?s.round.myBoard:null);
+ const serverBoard=authoritative??(!restored?s.round.myBoard:null);
+ if(serverBoard&&!grid.flat().every((value,i)=>value===serverBoard[i])){
+  grid=Array.from({length:n},(_,r)=>serverBoard.slice(r*n,(r+1)*n));
+  history=[];redoHistory=[];moves=[];invalidCandidates=new Map();lastMove=-1;
+ }
+ isInfeasible=evaluateState();
+ $("mp-game").hidden=false;render();
+ if(isInfeasible)undoRequired();
  else setStatus("Round started. Solve your own board!");
 }
 const mpDifficultyLabel=key=>LEVELS.find(([id])=>id===key)?.[1]||key;
@@ -265,10 +238,19 @@ function mpSettings(){
   difficulty:LEVELS[Number($("mp-difficulty").value)][0],
   domainAssist,
   deadEndDetection:domainAssist!=="off"||mpSwitchOn("mp-dead-ends"),
-  reveals:mpHintLimit($("mp-reveals").value),checks:mpHintLimit($("mp-checks").value)
+  reveals:mpHintLimit($("mp-reveals").value),checks:mpHintLimit($("mp-checks").value),
+  puzzleCount:mpPuzzleCount($("mp-puzzle-count").value)
  };
 }
 
+function mpPuzzleCount(value){return Math.min(15,Math.max(1,Math.trunc(Number(value)||1)));}
+function mpSetupPuzzleCount(){
+ const field=$("mp-puzzle-count"),slider=$("mp-puzzle-count-range");
+ field.oninput=()=>{field.value=field.value.replace(/[^0-9]/g,"").slice(0,2);slider.value=String(mpPuzzleCount(field.value));if(mpCanConfigure())mpDraft=mpSettings();};
+ field.onchange=field.onblur=()=>{const value=String(mpPuzzleCount(field.value));if(field.value!==value||Number(mpState?.settings?.puzzleCount??1)!==Number(value)){field.value=value;mpSettingsChanged(true);}};
+ slider.oninput=()=>{field.value=slider.value;mpSettingsChanged(false);};
+ slider.onchange=()=>{field.value=slider.value;mpSettingsChanged(true);};
+}
 function mpCanConfigure(){
  return mpConnected&&mpState?.host===mpState?.you&&mpState?.phase==="lobby";
 }
@@ -285,6 +267,7 @@ function mpRenderSettings(){
  const s=mpState,settings=mpDraft||s.settings;
  const editable=mpCanConfigure();
  for(const kind of ["reveals","checks"])mpRenderHintSetting(kind,settings[kind]??0,editable);
+ for(const id of ["mp-puzzle-count","mp-puzzle-count-range"]){$(id).value=String(settings.puzzleCount??1);$(id).disabled=!editable;}
  const ready=mpCategories?.size>0;
  const {size,difficulty}=settings,mode=mpModeFor(settings);
  const available=mpCategories?.has(size+":"+difficulty);
@@ -330,6 +313,32 @@ function mpPlayerRow(player,state){
  return row;
 }
 
+function mpRenderDetails(){
+ const s=mpState,round=s?.round,dialog=$("mp-ranking-dialog");
+ $("mp-ranking-table").setAttribute("aria-expanded",String(dialog.open));
+ if(!round?.details){if(dialog.open)dialog.close();return;}
+ const head=$("mp-details-head"),body=$("mp-details-body");
+ const headers=["Rank","Player",...Array.from({length:round.puzzleCount},(_,i)=>"Puzzle "+(i+1)),"Total checks","Total reveals","Status"];
+ head.replaceChildren(...headers.map(label=>{const cell=document.createElement("th");cell.scope="col";cell.textContent=label;return cell;}));
+ body.replaceChildren(...round.details.map(r=>{
+  const row=document.createElement("tr");
+  for(const value of [r.rank,r.name+(r.playerId===s.you?" (you)":"")])row.insertCell().textContent=value;
+  for(const p of r.puzzles){
+   const cell=row.insertCell();
+   if(p.elapsedMs===null){cell.textContent="—";continue;}
+   const time=document.createElement("div"),hints=document.createElement("small");
+   time.textContent=formatTime(Math.floor(p.elapsedMs/10))+(p.completed?"":" (unfinished)");
+   hints.textContent=p.checks+" checks · "+p.reveals+" reveals";cell.append(time,hints);
+  }
+  row.insertCell().textContent=r.checks;row.insertCell().textContent=r.reveals;
+  row.insertCell().textContent=r.completed===round.puzzleCount?mpFinishLabel(r.rank):r.completed+"/"+round.puzzleCount+" · "+(r.correct??0)+" pts";
+  return row;
+ }));
+}
+function mpOpenDetails(){
+ if(mpState?.phase!=="finished"||!mpState.round?.details)return;
+ mpRenderDetails();$("mp-ranking-dialog").showModal();$("mp-ranking-table").setAttribute("aria-expanded","true");
+}
 function mpRenderRoom(){
  const s=mpState;if(!s)return;
  $("mp-join").hidden=true;$("mp-room").hidden=false;$("mp-room-code").textContent=mpRoom;
@@ -337,53 +346,76 @@ function mpRenderRoom(){
  mpRenderSettings();
  $("mp-end").hidden=!host||s.phase!=="running";$("mp-end").disabled=!mpConnected;
  $("mp-next").hidden=!host||s.phase!=="finished";$("mp-next").disabled=!mpConnected;
+ $("mp-grants").hidden=!host||s.phase!=="running";
+ for(const kind of ["check","reveal"])$("mp-grant-"+kind).disabled=!mpConnected;
+ $("mp-review").hidden=!host||s.phase!=="finished"||s.round?.results.length===s.round?.participants.length;
+ $("mp-review").disabled=!mpConnected||!!s.round?.reviewEnabled;
+ $("mp-review").textContent=s.round?.reviewEnabled?"Solution review enabled":"Allow solution review";
  $("mp-players").replaceChildren(...s.players.map(p=>mpPlayerRow(p,s)));
  const round=s.round;$("mp-ranking").hidden=!round;
  if(round){
-  const ranked=round.results.map((r,i)=>[String(i+1),r.name+(r.playerId===s.you?" (you)":""),formatTime(Math.floor(r.elapsedMs/10)),"Finished"]);
-  const finished=new Set(round.results.map(r=>r.playerId));
-  for(const id of round.participants)if(!finished.has(id)){
-   const p=s.players.find(x=>x.id===id);ranked.push(["—",(p?.name||"Player")+(id===s.you?" (you)":""),"—",s.phase==="finished"?"Did not finish":p?.online?"Playing":"Disconnected"]);
-  }
+  const ranked=round.ranking.map(r=>{
+   const player=s.players.find(p=>p.id===r.playerId),finished=r.completed===round.puzzleCount;
+   const name=(r.name||player?.name||"Player")+(r.playerId===s.you?" (you)":"");
+   const time=finished?formatTime(Math.floor(r.elapsedMs/10)):"—";
+   const status=finished?mpFinishLabel(r.rank):s.phase==="finished"?"Did not finish":player?.online?"Playing":"Disconnected";
+   const progress=round.puzzleCount>1||r.correct!==undefined?" · "+r.completed+"/"+round.puzzleCount:"";
+   const correct=r.correct!==undefined?" · "+r.correct+" pts":"";
+   return [String(r.rank),name,time,status+progress+correct];
+  });
   $("mp-count").textContent=round.results.length+" / "+round.participants.length+" finished";
   $("mp-results").replaceChildren(...ranked.map(values=>{
    const row=document.createElement("tr");
    for(const value of values)row.insertCell().textContent=value;
    const status=row.lastElementChild;
-   status.className="mp-player-status"+(status.textContent==="Finished"?" finished":"");
+   status.className="mp-player-status"+(/^(Finished|Winner)/.test(status.textContent)?" finished":"");
    return row;
   }));
  }
- mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":s.phase==="finished"?"Round finished.":mpResult()?"Your solution was accepted.":"Round running.");
+ $("mp-ranking-table").tabIndex=s.phase==="finished"?0:-1;
+ $("mp-ranking-table").classList.toggle("expandable",s.phase==="finished");
+ $("mp-ranking-expand").hidden=s.phase!=="finished";
+ mpRenderDetails();
+ mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":mpResult()?mpFinishMessage(s):s.phase==="finished"?"Round finished.":"Round running.");
 }
 function mpOnState(s){
- const old=mpState;
- const wasPlayable=mpCanPlay();
- if(old?.phase!==s.phase){
-  mpDraft=null;
-  mpHintPending=false;
-  mpClearCooldown();
- }
+ const old=mpState,wasPlayable=mpCanPlay();
+ const sameRound=old?.round?.id===s.round?.id;
+ if(!sameRound||old?.phase!==s.phase){mpDraft=null;mpHintPending=false;clearCooldown();}
  if(s.host!==s.you)mpDraft=null;
+ if(sameRound&&s.round?.puzzleIndex!==mpPuzzleIndex&&!mpResult(s))mpSave();
  mpState=s;mpOffset=s.serverNow-performance.now();
  if(s.phase==="lobby"||s.phase==="countdown"){
-  mpRoundId=null;mpPending=false;mpRejected=false;$("mp-game").hidden=true;
- }else if(s.round?.puzzle&&s.round.id!==mpRoundId)mpApply(s);
- if(s.round?.id===mpRoundId&&s.round?.puzzle)mpApplyHint(s.round.hints?.last);
- const result=mpResult(s);
- if(result){
-  mpPending=false;stats.elapsedCs=Math.floor(result.elapsedMs/10);stats.frozen=true;
-  if(!old?.round?.results.some(x=>x.playerId===s.you)){showStatistics(true);setStatus("✓ Solution accepted!");}
+  mpRoundId=null;mpPending=false;mpRejected=false;mpAdvancePending=false;$("mp-game").hidden=true;
+ }else if(s.round?.puzzle&&(s.round.id!==mpRoundId||(!mpResult(s)&&s.round.puzzleIndex!==mpPuzzleIndex))){
+  mpApply(s);
+ }
+ if(s.round?.id===mpRoundId&&s.round.puzzleIndex===mpPuzzleIndex&&s.round?.puzzle)mpApplyHint(s.round.hints?.last);
+ const gainedReview=!!s.round?.reviewSolution&&!solutionKnown&&s.round.id===mpRoundId;
+ if(gainedReview){
+  solution=Array.from({length:n},(_,r)=>s.round.reviewSolution.slice(r*n,(r+1)*n));
+  solutionKnown=true;
+ }
+ const result=mpResult(s),completed=s.round?.puzzleFinished;
+ if(completed&&mpPuzzleIndex===s.round.puzzleIndex){
+  mpPending=false;stats.elapsedCs=Math.floor(completed.elapsedMs/10);stats.frozen=true;
+  const newlyCompleted=!sameRound||!old?.round?.puzzleFinished||old.round.puzzleIndex!==s.round.puzzleIndex;
+  if(newlyCompleted){mpSave();showStatistics(true);setStatus(result?mpFinishMessage(s):"✓ Puzzle solved! Open the next puzzle when ready.");}
+  if(result){$("mp-finish-place").textContent=mpFinishMessage(s);$("mp-finish-place").hidden=false;}
+ }else if(result){
+  mpPending=false;
  }else if(s.phase==="finished"){
-  mpPending=false;closePicker();
-  stats.elapsedCs=Math.floor((s.round.endedAt-s.round.startAt)/10);stats.frozen=true;
+  mpPending=false;mpAdvancePending=false;closePicker();
+  stats.elapsedCs=Math.max(0,Math.floor((s.round.endedAt-(s.round.puzzleStartedAt??s.round.startAt))/10));stats.frozen=true;
   if(old?.phase!=="finished")setStatus("Round ended.");
- }
- else if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
+ }else if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
  if(!$("mp-game").hidden){
-  if(wasPlayable!==mpCanPlay())render();
-  else mpRenderHints();
+  if(wasPlayable!==mpCanPlay()||gainedReview)render();
+  else{mpRenderHints();mpRenderReview();}
  }
+ if(mpCanPlay())mpSyncBoard();
+ // Keep placement visible when returning to any completed puzzle.
+ if(result){$("mp-finish-place").textContent=mpFinishMessage(s);$("mp-finish-place").hidden=false;}
  mpRenderRoom();
 }
 function mpOpen(create=false){
@@ -398,21 +430,22 @@ function mpOpen(create=false){
    mpConnected=true;mpCreate=false;mpAttempts=0;mpPut(mpKey(),JSON.stringify({token:mpToken,name:mpName,generated:mpName===mpGeneratedName}));
    const u=new URL(location.href);u.searchParams.set("room",mpRoom);window.history.replaceState(null,"",u);
    mpOnState(m);
+  }else if(m.type==="left"){mpLeaveLocal();return;
   }else if(m.type==="hint"){
-   if(m.roundId!==mpRoundId||!mpState?.round||!m.hints)return;
+   if(m.roundId!==mpRoundId||!mpState?.round||!m.hints||(m.puzzleIndex!==undefined&&m.puzzleIndex!==mpPuzzleIndex))return;
    mpState.round.hints={reveal:m.hints.reveal,check:m.hints.check};
    mpApplyHint(m.hints.last);
    if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
   }else if(m.type==="error"||m.type==="submission"){
-   mpPending=false;mpHintPending=false;mpRejected=m.type==="submission";mpStatus(m.error||"Request rejected");
+   mpPending=false;mpHintPending=false;mpAdvancePending=false;mpRejected=m.type==="submission";mpStatus(m.error||"Request rejected");
    if(!$("mp-game").hidden){render();setStatus(m.error||"Submission rejected");}
   }
  };
  ws.onclose=e=>{
   if(gen!==mpGen)return;
-  clearInterval(mpPing);mpConnected=false;mpPending=false;mpHintPending=false;mpDraft=null;
+  clearInterval(mpPing);mpConnected=false;mpPending=false;mpHintPending=false;mpAdvancePending=false;mpLastBoardSent=null;mpDraft=null;
   if(e.code===4004&&create){mpJoin(true);return;}
-  if([1008,1009,4001,4003].includes(e.code)){mpClearCooldown();closePicker();mpState=null;mpRoundId=null;$("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-join").hidden=false;$("mp-room").hidden=true;mpStatus(e.reason||"Unable to join room");return;}
+  if([1008,1009,4001,4003].includes(e.code)){clearCooldown();closePicker();mpState=null;mpRoundId=null;$("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-join").hidden=false;$("mp-room").hidden=true;mpStatus(e.reason||"Unable to join room");return;}
   if(mpState){mpRenderRoom();if(!$("mp-game").hidden)render();}
   mpStatus("Disconnected — reconnecting…");const delay=Math.min(30000,2000*2**Math.min(mpAttempts++,4));
   mpRetry=setTimeout(()=>mpOpen(mpCreate),delay+Math.random()*1000);
@@ -422,7 +455,7 @@ function mpOpen(create=false){
 function mpJoin(create){
  const code=create?Array.from(crypto.getRandomValues(new Uint8Array(6)),v=>v.toString(16).padStart(2,"0")).join(""):$("mp-code").value.trim().toLowerCase();
  if(!/^[a-f0-9]{12}$/.test(code)){mpStatus("Enter a valid room code.");return;}
- ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);mpClearCooldown();closePicker();
+ ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);clearCooldown();closePicker();
  mpAttempts=0;mpRoom=code;mpState=null;mpDraft=null;mpRoundId=null;mpPending=false;mpHintPending=false;mpRejected=false;
  let stored;try{stored=JSON.parse(mpGet(mpKey())||"null");}catch{}
  const savedName=mpCleanName(stored?.name||"").trim();
@@ -431,12 +464,24 @@ function mpJoin(create){
  if(savedName)mpGeneratedName=stored.generated?savedName:"";
  mpName=savedName||enteredName||mpGeneratedName;
  $("mp-name").value=mpName;
- mpToken=stored?.token||crypto.randomUUID();$("mp-game").hidden=true;$("mp-ranking").hidden=true;mpOpen(create);
+ mpToken=stored?.token||crypto.randomUUID();
+ mpPut(mpKey(),JSON.stringify({token:mpToken,name:mpName,generated:mpName===mpGeneratedName}));
+ $("mp-game").hidden=true;$("mp-ranking").hidden=true;mpOpen(create);
+}
+function mpLeaveLocal(){
+ ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);clearCooldown();closePicker();
+ mpState=null;mpDraft=null;mpRoundId=null;mpConnected=false;mpPending=false;mpHintPending=false;mpAdvancePending=false;
+ $("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-room").hidden=true;$("mp-join").hidden=false;
+ if($("mp-ranking-dialog").open)$("mp-ranking-dialog").close();
+ const u=new URL(location.href);u.searchParams.delete("room");window.history.replaceState(null,"",u);mpStatus("Left room. Enter its code to reconnect.");
 }
 function mpStartup(){
  $("show-solution").hidden=true;$("domains").disabled=true;
  mpSetupNickname();
- mpSetupHintSettings();
+ mpSetupHintSettings();mpSetupPuzzleCount();
+ $("mp-next-puzzle").onclick=mpAdvance;
+ $("mp-previous-puzzle").onclick=()=>mpBrowse(mpPuzzleIndex-1);
+ $("mp-browse-next").onclick=()=>mpBrowse(mpPuzzleIndex+1);
  for(const kind of ["reveal","check"])$("mp-"+kind).onclick=()=>mpRequestHint(kind);
  $("mp-create").onclick=()=>mpJoin(true);$("mp-connect").onclick=()=>mpJoin(false);
  $("mp-code").onkeydown=e=>{if(e.key==="Enter")mpJoin(false);};
@@ -451,15 +496,19 @@ function mpStartup(){
  };
  $("mp-start").onclick=()=>mpSend({type:"start",settings:mpSettings()});
  $("mp-end").onclick=()=>mpSend({type:"end"});$("mp-next").onclick=()=>mpSend({type:"next"});
+ $("mp-review").onclick=()=>mpSend({type:"reveal-solution",roundId:mpRoundId});
+ for(const kind of ["check","reveal"])$("mp-grant-"+kind).onclick=()=>mpSend({type:"grant",roundId:mpRoundId,kind});
  $("mp-invite").onclick=async()=>{const u=new URL(location.href);u.searchParams.set("room",mpRoom);try{await navigator.clipboard.writeText(u.href);mpStatus("Invite copied.");}catch{mpStatus("Share this URL: "+u.href);}};
  $("mp-leave").onclick=()=>{
   mpSave();
-  if(mpState?.phase==="lobby"&&mpState.host!==mpState.you)mpSend({type:"leave"});
-  ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);mpClearCooldown();closePicker();
-  mpState=null;mpDraft=null;mpRoundId=null;mpConnected=false;mpPending=false;mpHintPending=false;
-  $("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-room").hidden=true;$("mp-join").hidden=false;
-  const u=new URL(location.href);u.searchParams.delete("room");window.history.replaceState(null,"",u);mpStatus("Left room. Enter its code to reconnect.");
+  if(mpConnected&&mpSend({type:"leave"})){mpStatus("Leaving room…");}
+  else{mpStatus("Reconnect before leaving the room.");}
  };
+ $("mp-ranking-table").onclick=mpOpenDetails;
+ $("mp-ranking-table").onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&mpState?.phase==="finished"){e.preventDefault();mpOpenDetails();}};
+ $("mp-ranking-expand").onclick=mpOpenDetails;
+ $("mp-ranking-close").onclick=()=>$("mp-ranking-dialog").close();
+ $("mp-ranking-dialog").onclose=()=>$("mp-ranking-table").setAttribute("aria-expanded","false");
  const code=new URL(location.href).searchParams.get("room")?.toLowerCase();
  if(code&&/^[a-f0-9]{12}$/.test(code)){
   $("mp-code").value=code;let saved;try{saved=JSON.parse(mpGet("skyscraper.room."+code)||"null");}catch{}
@@ -474,7 +523,7 @@ function mpStartup(){
  });
  setInterval(()=>{
   if(mpState?.phase==="countdown"&&mpConnected){const left=Math.max(0,Math.ceil((mpState.round.revealAt-mpNow())/1000));mpStatus(left?"Starting in "+left+"…":"Starting…");}
-  $("mp-clock").textContent=mpState?.phase==="running"&&!mpResult()?"Time: "+formatTime(mpElapsed()):"";
+  $("mp-clock").textContent=mpState?.phase==="running"&&!mpResult()?"Time: "+formatTime(mpRoundElapsed()):"";
  },100);
  document.addEventListener("click",mpSave);document.addEventListener("keyup",mpSave);window.addEventListener("pagehide",mpSave);
 }

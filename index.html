@@ -4,42 +4,104 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skyscrapers — Play Online</title>
 <style>
-:root{font-family:system-ui,Segoe UI,sans-serif;background:#f3f7f5;color:#1d3833}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1080px;margin:30px auto;padding:0 16px}header{display:flex;align-items:center;justify-content:space-between}h1{margin:0 0 4px;font-size:34px}p{line-height:1.5}a{color:#20725d}.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;margin-top:20px}.panel{background:white;border:1px solid #dce7e2;border-radius:18px;padding:23px;box-shadow:0 6px 30px #16412a0a}.board{display:grid;grid-template-columns:30px repeat(var(--n),minmax(0,52px)) 30px;gap:3px;justify-content:center;margin:24px auto;max-width:100%}.cell,.clue{aspect-ratio:1;border:1px solid #cedfd7;background:#f7faf8;border-radius:6px;color:#204e3e;font-weight:700;font-size:21px;min-width:0}.cell.active{outline:3px solid #24876b;background:#e7f5ed}.cell.given{background:#e3eee8;color:#184b3a}.cell.error{background:#ffe2df}.clue{font-size:15px;border:0;background:transparent;color:#95622f}.clue.ok{color:#2a9368}.clue.pending{background:#fff5df}.blank{display:block}.pad,.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:15px auto}.pad button{width:43px;height:44px}.pad button,.actions button,.primary{border:1px solid #bdd6ca;background:#e9f4ee;border-radius:9px;font-weight:700;color:#215d49;padding:9px 12px;cursor:pointer}.pad button:disabled{opacity:.35}.primary{background:#24765e;color:white;border:0;width:100%;margin-top:12px}.controls{display:flex;flex-direction:column;gap:12px}label{font-size:13px;font-weight:600}select,input,textarea{width:100%;padding:9px;border:1px solid #cbded4;border-radius:7px;font:inherit}.sub{color:#60786d;font-size:13px}#status{min-height:32px;text-align:center;font-weight:600}footer{text-align:center;color:#687e72;font-size:13px;margin:20px 0}@media(max-width:740px){.layout{grid-template-columns:1fr}.board{grid-template-columns:22px repeat(var(--n),minmax(0,45px)) 22px;gap:2px}.cell{font-size:18px}.clue{font-size:13px}.panel{padding:14px}}@media(max-width:390px){.board{grid-template-columns:20px repeat(var(--n),minmax(0,34px)) 20px}.cell{font-size:15px}}
+/* Shared 4 × 4 palette: rows increase depth, columns increase chroma.
+   Edit the 16 swatches here; semantic roles below derive from them.
+   Error, success, and solution-correction colors remain independent. */
+:root{
+  /* light */
+  --palette-parchment-light:#fffdfa;
+  --palette-sand-light:#fffaf0;
+  --palette-honey-light:#fff6e2;
+  --palette-ochre-light:#fff2d6;
+  /* soft */
+  --palette-parchment-soft:#f0e9dd;
+  --palette-sand-soft:#f0dfbd;
+  --palette-honey-soft:#f4dba8;
+  --palette-ochre-soft:#f7d38b;
+  /* medium */
+  --palette-parchment-medium:#c6b395;
+  --palette-sand-medium:#ccad78;
+  --palette-honey-medium:#d9ad61;
+  --palette-ochre-medium:#e0a443;
+  /* deep */
+  --palette-parchment-deep:#756044;
+  --palette-sand-deep:#8b693d;
+  --palette-honey-deep:#98702f;
+  --palette-ochre-deep:#a87325;
+  /* Surface, text, and interaction roles shared by both game modes. */
+  --theme-page:color-mix(in srgb,var(--palette-parchment-light) 35%,var(--palette-parchment-soft));
+  --theme-panel:var(--palette-parchment-light);
+  --theme-cell:var(--palette-sand-light);
+  --theme-given:var(--palette-sand-soft);
+  --theme-text:color-mix(in srgb,var(--palette-parchment-deep) 65%,black);
+  --theme-muted:var(--palette-parchment-deep);
+  --theme-link:color-mix(in srgb,var(--palette-ochre-deep) 78%,black);
+  --theme-sand:color-mix(in srgb,var(--palette-honey-soft) 52%,var(--palette-honey-light));
+  --theme-sand-strong:var(--palette-honey-soft);
+  --theme-hover:color-mix(in srgb,var(--palette-ochre-soft) 60%,var(--palette-ochre-medium));
+  --theme-border:var(--palette-sand-medium);
+  --theme-divider:color-mix(in srgb,var(--palette-sand-soft) 82%,var(--palette-parchment-medium));
+  --theme-gold-border:color-mix(in srgb,var(--palette-ochre-medium) 55%,var(--palette-ochre-deep));
+  --theme-gold-accent:color-mix(in srgb,var(--palette-ochre-medium) 68%,var(--palette-ochre-deep));
+  --theme-gold-deep:var(--palette-ochre-deep);
+  --theme-last-move:color-mix(in srgb,var(--palette-ochre-soft) 64%,var(--palette-ochre-light));
+  --theme-last-move-border:color-mix(in srgb,var(--palette-ochre-medium) 60%,var(--palette-ochre-deep));
+  --theme-gold-top:var(--palette-ochre-soft);
+  --theme-gold-mid:color-mix(in srgb,var(--palette-ochre-soft) 52%,var(--palette-ochre-medium));
+  --theme-gold-bottom:var(--palette-ochre-medium);
+  --theme-gold-hover-top:color-mix(in srgb,var(--palette-ochre-soft) 70%,var(--palette-ochre-light));
+  --theme-gold-hover-bottom:color-mix(in srgb,var(--palette-ochre-medium) 75%,var(--palette-ochre-soft));
+  --theme-sand-top:color-mix(in srgb,var(--palette-honey-light) 48%,var(--palette-sand-soft));
+  --theme-sand-bottom:var(--palette-honey-soft);
+  --theme-highlight:color-mix(in srgb,var(--palette-ochre-light) 70%,transparent);
+  --theme-shadow:color-mix(in srgb,var(--palette-ochre-deep) 13%,transparent);
+  --theme-disabled-bg:#e8e2d7;
+  --theme-disabled-border:#c8c0b3;
+  --theme-disabled-text:#777;
+  --theme-switch-disabled:#a29a8d;
+  --theme-primary:linear-gradient(180deg,var(--theme-gold-top) 0%,var(--theme-gold-mid) 48%,var(--theme-gold-bottom) 100%);
+  --theme-primary-hover:linear-gradient(180deg,var(--theme-gold-hover-top),var(--theme-gold-hover-bottom));
+  --theme-primary-active:linear-gradient(180deg,var(--theme-gold-bottom),var(--theme-gold-mid));
+  --theme-secondary:linear-gradient(180deg,var(--theme-sand-top),var(--theme-sand-bottom));
+  --theme-action-shadow:inset 0 1px 0 var(--theme-highlight),0 1px 3px var(--theme-shadow);
+}
 
-:root{background:#e6f0ea;color:#143b2d}.wrap{max-width:1500px}.layout{grid-template-columns:minmax(0,1fr) 290px}.panel{border-color:#b4d0be}
+:root{font-family:system-ui,Segoe UI,sans-serif;background:var(--theme-page);color:var(--theme-text)}*{box-sizing:border-box}body{margin:0}.wrap{max-width:1080px;margin:30px auto;padding:0 16px}header{display:flex;align-items:center;justify-content:space-between}h1{margin:0 0 4px;font-size:34px}p{line-height:1.5}a{color:var(--theme-link)}.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:20px;margin-top:20px}.panel{background:var(--theme-panel);border:1px solid var(--theme-border);border-radius:18px;padding:23px;box-shadow:0 6px 30px #61452319}.board{display:grid;grid-template-columns:30px repeat(var(--n),minmax(0,52px)) 30px;gap:3px;justify-content:center;margin:24px auto;max-width:100%}.cell,.clue{aspect-ratio:1;border:1px solid var(--theme-border);background:var(--theme-cell);border-radius:6px;color:var(--theme-text);font-weight:700;font-size:21px;min-width:0}.cell.error{background:#ffe2df}.clue{font-size:15px;border:0;background:transparent;color:#95622f}.clue.ok{color:#2a9368}.clue.pending{background:#fff5df}.blank{display:block}.pad,.actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:15px auto}.pad button{width:43px;height:44px}.pad button,.actions button,.primary{border:1px solid var(--theme-border);background:var(--theme-sand);border-radius:9px;font-weight:700;color:var(--theme-text);padding:9px 12px;cursor:pointer}.pad button:disabled{opacity:.35}.primary{width:100%;margin-top:12px}.controls{display:flex;flex-direction:column;gap:12px}label{font-size:13px;font-weight:600}select,input,textarea{width:100%;padding:9px;border:1px solid var(--theme-border);border-radius:7px;font:inherit;background:var(--theme-cell);color:var(--theme-text);accent-color:var(--theme-gold-accent)}.sub{color:var(--theme-muted);font-size:13px}#status{min-height:32px;text-align:center;font-weight:600}footer{text-align:center;color:var(--theme-muted);font-size:13px;margin:20px 0}@media(max-width:740px){.layout{grid-template-columns:1fr}.board{grid-template-columns:22px repeat(var(--n),minmax(0,45px)) 22px;gap:2px}.cell{font-size:18px}.clue{font-size:13px}.panel{padding:14px}}@media(max-width:390px){.board{grid-template-columns:20px repeat(var(--n),minmax(0,34px)) 20px}.cell{font-size:15px}}
+
+.wrap{max-width:1500px}.layout{grid-template-columns:minmax(0,1fr) 290px}
 .board{width:min(100%,calc(var(--n)*90px + 76px));grid-template-columns:38px repeat(var(--n),minmax(0,1fr)) 38px;gap:0;margin:22px auto}
-.cell,.clue{border:1px solid #a9c8b6;border-radius:0;font-size:clamp(17px,2.3vw,28px)}
-.cell{background:#f6fcf8;color:#124a34;position:relative}.cell.given{background:#bedfcb;color:#123e2a}.cell.active{outline:3px solid #067754;outline-offset:-3px;background:#d7f1e2}
-.cell.latest{background:#ffe09a!important;box-shadow:inset 0 0 0 3px #d18a12;color:#593900}
-.clue{background:#e3eee7;color:#8b4a0b;font-size:clamp(12px,1.5vw,18px)}.clue.ok{background:#d2efd8;color:#066e36}.clue.pending{background:#ffedc5;color:#9e4009}.blank{background:#e3eee7;border:1px solid #a9c8b6}
+.cell,.clue{border:1px solid var(--theme-border);border-radius:0;font-size:clamp(17px,2.3vw,28px)}
+.cell{position:relative}
+
+.clue{font-size:clamp(12px,1.5vw,18px)}.clue.ok{background:#d2efd8}.clue.pending{background:#ffedc5}
 .cell.domains{display:grid;grid-template-columns:repeat(var(--domain-cols),1fr);padding:2px;align-items:center;justify-items:center}
-.domain-digit{font-size:clamp(8px,.95vw,13px);color:#116c4a;line-height:1.2}.domain-digit.off{opacity:.13}
-.pad button,.actions button,.primary{border-color:#8dbca1;background:#d4eddd;color:#12583e}.primary{background:#08734e;color:white}#status{color:#135b3c}
-#picker{position:fixed;z-index:1000;width:210px;max-width:calc(100vw - 16px);border:2px solid #27845e;background:#f8fff9;border-radius:14px;padding:12px;box-shadow:0 15px 42px #0a302b66;color:#143b2d}
+.domain-digit{font-size:clamp(8px,.95vw,13px);line-height:1.2}.domain-digit.off{opacity:.13}
+
+#picker{position:fixed;z-index:1000;width:210px;max-width:calc(100vw - 16px);border:2px solid var(--theme-gold-deep);background:var(--theme-panel);border-radius:14px;padding:12px;box-shadow:0 15px 42px #61452335;color:var(--theme-text)}
 #picker[hidden]{display:none}#picker h3{margin:0 0 8px;text-align:center;font-size:14px}.picker-pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.picker-pad button{height:48px;background:#d2eedb;color:#115238;border:1px solid #91c3a3;border-radius:8px;font-size:20px;font-weight:700;cursor:pointer}.picker-pad button:disabled{opacity:.25;cursor:default}
-.picker-close{margin-top:8px;width:100%;padding:6px;border:0;background:transparent;color:#336852}
+.picker-pad button{height:48px;background:var(--theme-sand);color:var(--theme-text);border:1px solid var(--theme-border);border-radius:8px;font-size:20px;font-weight:700;cursor:pointer}.picker-pad button:disabled{opacity:.25;cursor:default}
+.picker-close{margin-top:8px;width:100%;padding:6px;border:0;background:transparent;color:var(--theme-link)}
 @media(max-width:740px){.layout{grid-template-columns:1fr}.board{width:min(100%,calc(var(--n)*75px + 52px));grid-template-columns:26px repeat(var(--n),minmax(0,1fr)) 26px}.cell{font-size:clamp(16px,4vw,27px)}}
 @media(max-width:390px){.board{width:100%;grid-template-columns:20px repeat(var(--n),minmax(0,1fr)) 20px}}
 
-/* Sand-and-ochre palette, consistent square footprint across puzzle sizes. */
-:root{background:#f5f0e7;color:#171717}
-body{background:#f5f0e7;color:#171717}
-a{color:#805115}
+/* Square footprint and shared theme roles. */
+:root{background:var(--theme-page);color:var(--theme-text)}
+body{background:var(--theme-page);color:var(--theme-text)}
+a{color:var(--theme-link)}
 .wrap{max-width:1480px}
-.panel{background:#fffdfa;border-color:#d8c8ae;box-shadow:0 8px 26px #61452319}
+.panel{background:var(--theme-panel);border-color:var(--theme-border);box-shadow:0 8px 26px #61452319}
 .board{--board-side:min(100%, 67vh, 690px);width:var(--board-side);height:auto;aspect-ratio:1;grid-template-columns:repeat(var(--count),minmax(0,1fr));grid-template-rows:repeat(var(--count),minmax(0,1fr));gap:3px;margin:20px auto}
 .cell,.clue,.blank{min-width:0;min-height:0;border-radius:7px;aspect-ratio:auto}
-.cell{background:#fffaf0;color:#171717;border:1px solid #ceb996;font-size:clamp(16px,2.2vw,29px)}
-.cell.given{background:#f0dfbd;color:#171717}
-.cell.active{outline:3px solid #ae7824;outline-offset:-3px;background:#ffefd0}
-.cell.latest{background:#ecc1a9!important;box-shadow:inset 0 0 0 3px #b56a55;color:#171717}.cell.solved-latest{background:linear-gradient(rgba(236,193,169,.20),rgba(236,193,169,.20)),#fffaf0!important;box-shadow:inset 0 0 0 1.5px rgba(181,106,85,.5);color:#171717}.cell.contradiction{background:#e7a69c!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:#171717}
-.clue{background:transparent!important;border:1px solid #e9dfcf;color:#171717;font-size:clamp(13px,1.5vw,21px);font-weight:800}
+.cell{background:var(--theme-cell);color:var(--theme-text);border:1px solid var(--theme-border);font-size:clamp(16px,2.2vw,29px)}
+.cell.given{background:var(--theme-given);color:var(--theme-text)}
+.cell.active{outline:3px solid var(--theme-gold-deep);outline-offset:-3px;background:var(--theme-sand-strong)}
+.cell.latest{background:var(--theme-last-move)!important;box-shadow:inset 0 0 0 3px var(--theme-last-move-border);color:var(--theme-text)}.cell.solved-latest{background:color-mix(in srgb,var(--theme-last-move) 30%,var(--theme-cell))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--theme-last-move-border) 50%,transparent);color:var(--theme-text)}.cell.contradiction{background:#e7a69c!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:var(--theme-text)}
+.clue{background:transparent!important;border:1px solid var(--theme-divider);color:var(--theme-text);font-size:clamp(13px,1.5vw,21px);font-weight:800}
 .clue.ok{color:#16a34a!important}.clue.pending{color:#bb3b2b!important}
 .blank{background:transparent;border:1px solid transparent}
-.pad button,.actions button,.primary{border:1px solid #bb995c;background:#f0dfb9;color:#171717;border-radius:10px}
-.primary{background:#f0dfbd;color:#171717;border-color:#c9ac7d}.primary:hover{background:#e7d0a4}.primary:disabled{opacity:.42;cursor:not-allowed;background:#e8e2d7;border-color:#c8c0b3;color:#777}#retry{width:100%;padding:9px;border:1px solid #bb995c;background:#fff4df;border-radius:9px;cursor:pointer}#local-controls{display:flex;flex-direction:column;gap:10px;border-top:1px solid #d8c8ae;padding-top:12px}#local-controls[hidden]{display:none}select option:disabled{color:#999}
-#status{color:#292018}#status.error{color:#b42318;font-weight:800}.cell.empty-domain{background:#f6ded8!important;box-shadow:inset 0 0 0 2px #d8a39a;color:#88463d}.cell.empty-domain::after{
+.pad button,.actions button,.primary{border:1px solid var(--theme-gold-border);background:var(--theme-sand);color:var(--theme-text);border-radius:10px}
+.primary{background:var(--theme-secondary);color:var(--theme-text);border-color:var(--theme-border)}.primary:not(:disabled):hover{background:var(--theme-hover)}.primary:disabled{opacity:.42;cursor:not-allowed;background:var(--theme-disabled-bg);border-color:var(--theme-disabled-border);color:var(--theme-disabled-text)}#retry{width:100%;padding:9px;border:1px solid var(--theme-gold-border);background:var(--theme-sand);border-radius:9px;cursor:pointer}#local-controls{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--theme-border);padding-top:12px}#local-controls[hidden]{display:none}select option:disabled{color:#999}
+#status{color:var(--theme-text)}#status.error{color:#b42318;font-weight:800}.cell.empty-domain{background:#f6ded8!important;box-shadow:inset 0 0 0 2px #d8a39a;color:#88463d}.cell.empty-domain::after{
   content:"×";
   position:absolute;
   top:50%;left:50%;
@@ -51,9 +113,9 @@ a{color:#805115}
   color:#b66f65;
   pointer-events:none;
 }.clue.violated{color:#c04634!important;font-weight:900}
-#picker{background:#fff9ee;border-color:#b98634;color:#171717}
-.picker-pad button{background:#f1dfb8;color:#171717;border-color:#c7a56b}
-.domain-digit{color:#3c2b14}.domain-digit.off{opacity:.13}.domain-digit.manual{color:#555565;font-weight:750}
+#picker{background:var(--theme-panel);border-color:var(--theme-gold-border);color:var(--theme-text)}
+.picker-pad button{background:var(--theme-sand);color:var(--theme-text);border-color:var(--theme-border)}
+.domain-digit{color:var(--theme-text)}.domain-digit.off{opacity:.13}.domain-digit.manual{color:#555565;font-weight:750}
 @media(max-width:740px){.board{--board-side:min(95vw,65vh,690px);grid-template-columns:repeat(var(--count),minmax(0,1fr));grid-template-rows:repeat(var(--count),minmax(0,1fr))}}
 #puzzle-id{overflow-wrap:anywhere;font-size:12px;margin:0 0 10px}
 
@@ -73,12 +135,12 @@ a{color:#805115}
 #status{min-height:21px;margin:3px 0 0;font-size:13px;line-height:1.35}
 #puzzle-id{overflow-wrap:anywhere;font-size:12px;margin:4px 0 0}
 .help-wrap{position:relative;align-self:flex-start;margin-top:2px}
-#help-toggle{border:0;padding:2px 0;background:transparent;color:#805115;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:600 13px system-ui,Segoe UI,sans-serif}
-.help-popup{position:absolute;bottom:calc(100% + 8px);left:0;width:min(280px,calc(100vw - 40px));z-index:30;border:1px solid #c9ac7d;background:#fff9ed;box-shadow:0 8px 24px #61452335;border-radius:10px;padding:12px;font-size:13px;line-height:1.4}
+#help-toggle{border:0;padding:2px 0;background:transparent;color:var(--theme-link);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:600 13px system-ui,Segoe UI,sans-serif}
+.help-popup{position:absolute;bottom:calc(100% + 8px);left:0;width:min(280px,calc(100vw - 40px));z-index:30;border:1px solid var(--theme-border);background:var(--theme-panel);box-shadow:0 8px 24px #61452335;border-radius:10px;padding:12px;font-size:13px;line-height:1.4}
 .help-popup[hidden]{display:none}
 .help-popup p{margin:8px 0 0}
 .help-top{display:flex;align-items:center;justify-content:space-between}
-#help-close{border:0;background:none;font-size:22px;line-height:1;color:#805115;cursor:pointer}
+#help-close{border:0;background:none;font-size:22px;line-height:1;color:var(--theme-link);cursor:pointer}
 .controls{gap:8px}
 .controls h3{margin:5px 0 0;font-size:17px;line-height:1.2}
 .controls label{font-size:12px}
@@ -89,13 +151,13 @@ a{color:#805115}
 .puzzle-io-buttons .primary{margin-top:0;min-width:0}
 footer{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;margin:auto 0 0;padding-top:9px;line-height:1.4}
 footer>a{white-space:nowrap}
-.statistics{position:absolute;z-index:10;top:75px;right:19px;width:min(240px,calc(100% - 38px));padding:12px 14px;border:1px solid #c9ac7d;border-radius:12px;background:#fff9ed;box-shadow:0 8px 28px #61452335}
+.statistics{position:absolute;z-index:10;top:75px;right:19px;width:min(240px,calc(100% - 38px));padding:12px 14px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-panel);box-shadow:0 8px 28px #61452335}
 .statistics[hidden]{display:none}
 .statistics-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .statistics-head h3{font-size:16px;line-height:1.1;margin:0}
-.statistics-head button{border:0;background:transparent;color:#805115;cursor:pointer;font-size:24px;line-height:1;padding:0 3px}
+.statistics-head button{border:0;background:transparent;color:var(--theme-link);cursor:pointer;font-size:24px;line-height:1;padding:0 3px}
 .statistics dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 12px;margin:0;font-size:13px}
-.statistics dt{color:#66523a}.statistics dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.statistics dt{color:var(--theme-muted)}.statistics dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 @media(max-width:900px){
  .layout{grid-template-columns:minmax(0,1fr)}
  .board{--board-side:min(100%,92vw,620px);margin:14px auto}
@@ -148,7 +210,7 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 .board-stage .statistics,.board-stage .help-popup{
  position:absolute;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);
  width:min(280px,calc(100% - 24px));max-height:calc(100% - 16px);overflow:auto;
- border:1px solid #c9ac7d;border-radius:12px;background:#fff9ed;box-shadow:0 8px 28px #61452335;
+ border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-panel);box-shadow:0 8px 28px #61452335;
  z-index:30;
 }
 .board-stage .statistics{width:min(240px,calc(100% - 24px))}
@@ -157,7 +219,7 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
  display:grid;grid-template-columns:repeat(5,max-content);justify-content:center;
  align-items:center;gap:6px;margin:6px auto;max-width:100%;
 }
-.actions button:disabled{opacity:.4;cursor:not-allowed}.actions button[aria-pressed="true"]{background:#e5cea3;border-color:#aa7b33}
+.actions button:disabled{opacity:.4;cursor:not-allowed}.actions button[aria-pressed="true"]:not(:disabled){background:var(--theme-primary);border-color:var(--theme-gold-border);box-shadow:var(--theme-action-shadow)}
 @media(max-width:900px){.layout{align-items:start}}
 /* On stacked screens, lead with comfortable vertical space so the grid starts
    nearer the viewport center; natural page scrolling remains unrestricted. */
@@ -188,14 +250,94 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 @media(min-width:901px) and (max-height:449px){
  .board-stage{width:min(100%,max(260px,calc(100dvh - 290px)))}
 }
+/* Shared assist and history controls. */
+.actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
+.history-actions{display:inline-flex;gap:6px;flex-shrink:0}
+.actions [hidden],.history-actions[hidden]{display:none!important}
+#assist-dialog{width:min(320px,calc(100% - 24px));padding:16px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-panel);color:var(--theme-text)}
+#assist-dialog::backdrop{background:#0005}
+#assist-dialog h3{margin:0 0 12px}
+#assist-dialog fieldset{display:flex;gap:12px;border:1px solid var(--theme-border);border-radius:8px;margin:0 0 12px}
+#assist-dialog input{width:auto;accent-color:var(--theme-gold-accent)}
+#assist-dialog label{display:inline-flex;align-items:center;gap:4px}
+.mp-assist {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:6px 0;
+  border-top:1px solid var(--theme-divider);
+  font-size:13px;
+  font-weight:650;
+}
+.mp-assist [role=switch] {
+  display:inline-flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  min-height:38px;
+  padding:2px 0 2px 8px;
+  border:0;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+  cursor:pointer;
+}
+.mp-assist [role=switch]:disabled { cursor:default; color:#665f56 }
+.mp-assist [role=switch]:disabled .mp-switch-track { background:#e5e0d9; border-color:var(--theme-switch-disabled) }
+.mp-assist [role=switch][aria-checked=true]:disabled .mp-switch-track { background:var(--theme-switch-disabled); border-color:#80786c }
+.mp-switch-track {
+  display:flex;
+  align-items:center;
+  width:40px;
+  height:24px;
+  padding:2px;
+  border:1px solid var(--theme-gold-border);
+  border-radius:999px;
+  background:var(--theme-divider);
+}
+.mp-switch-track::before {
+  content:"";
+  width:18px;
+  height:18px;
+  border:1px solid var(--theme-gold-border);
+  border-radius:50%;
+  background:var(--theme-panel);
+}
+.mp-assist [role=switch][aria-checked=true] .mp-switch-track { justify-content:flex-end; background:var(--theme-gold-accent); border-color:var(--theme-link) }
+.mp-assist [role=switch][aria-checked=true]:not(:disabled) .mp-switch-track{background:var(--theme-primary);border-color:var(--theme-gold-deep)}
+.mp-assist [role=switch][aria-checked=true] .mp-switch-track::before { border-color:var(--theme-panel) }
+.cell.mp-wrong{background:#ffe0dc!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:#9e211c!important}
+.cell.solution-mismatch{background:#fff0a5!important;box-shadow:inset 0 0 0 3px #be8f19!important;color:#815500!important}
+#pad button.mp-cooling, #picker-pad button.mp-cooling {
+  opacity:1;
+  background-image:linear-gradient(#d7d1c7,#d7d1c7);
+  background-repeat:no-repeat;
+  animation:mp-refill 1s linear both;
+  animation-delay:var(--mp-cooldown-offset, 0ms);
+}
+@keyframes mp-refill {
+  from { background-size:100% 100% }
+  to { background-size:100% 0 }
+}
+@media (prefers-reduced-motion:reduce) {
+  #pad button.mp-cooling, #picker-pad button.mp-cooling { animation:none; background-size:100% 100% }
+}
+
+
+/* Primary actions stand out; the ordinary board and number pad stay matte. */
+#new:not(:disabled),#local-new:not(:disabled){background:var(--theme-primary);border-color:var(--theme-gold-border);box-shadow:var(--theme-action-shadow)}
+#new:not(:disabled):hover,#local-new:not(:disabled):hover{background:var(--theme-primary-hover)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--theme-gold-deep);outline-offset:2px}
+.pad button:not(:disabled):hover,.actions button:not(:disabled):not([aria-pressed="true"]):hover,.picker-pad button:not(:disabled):hover{background:var(--theme-sand-strong)}
 </style>
 </head>
 <body><div class="wrap">
 <div class="layout"><main class="panel game-panel">
 <div class="panel-head"><h2 id="heading">Skyscrapers</h2><p id="source-note" class="sub" role="status">Loading curated puzzle…</p></div><div class="board-stage"><div id="board" class="board" aria-label="Skyscrapers puzzle"></div>
 
-<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">No</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. In Manual domains, use Pencil to toggle candidate notes or Pen to enter a height; Auto domains shows calculated candidates and forces Pen. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
-<div class="pad" id="pad"></div><div class="actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="show-solution">Show solution</button><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="domains" aria-pressed="false">Domains: Manual</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button></div>
+<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. Off allows replacement or erasure (enter the same height again); Light rejects unavailable heights briefly; Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo and Redo affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
+<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog">Assist: Light</button></div>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
@@ -205,11 +347,21 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 <h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div>
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
+<dialog id="assist-dialog" aria-labelledby="assist-title"><h3 id="assist-title">Assist level</h3><fieldset><legend>Level</legend><label><input type="radio" name="assist-mode" value="off"> Off</label><label><input type="radio" name="assist-mode" value="light" checked> Light</label><label><input type="radio" name="assist-mode" value="full"> Full</label></fieldset><div class="mp-assist"><span id="assist-dead-ends-label">Dead-end detection</span><button id="assist-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="assist-dead-ends-label"><span id="assist-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span></button></div><p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p><button id="assist-close" class="primary" type="button">Done</button></dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-let n=5,grid=[],initial=[],solution=[],clues=[],selected=-1,history=[],checked=new Set(),feedback="",moves=[],lastMove=-1,autoDomains=false,pencilMode=false,manualCandidates=new Map(),invalidCandidates=new Map(),isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]};
-function freshStatistics(){return {startedAt:performance.now(),elapsedCs:0,undos:0,deadEnds:0,solutionPeeked:false,domainAssist:false,frozen:false}}
+let n=5,grid=[],initial=[],solution=[],clues=[],selected=-1,history=[],redoHistory=[],checked=new Set(),feedback="",moves=[],lastMove=-1,autoDomains=false,pencilMode=false,manualCandidates=new Map(),invalidCandidates=new Map(),isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]};
+let assistMode="light",deadEndDetection=true,mpCooldown=null,mpCooldownTimer,wrongAssignments=new Map();
+const MP_COOLDOWN_MS=1000;
+function gameCanPlay(){return true;}
+function canShowSolution(){return solutionKnown;}
+// Solution viewing is independent of assignment undo/redo history.
+let solutionView=null;
+function showingSolution(){return solutionView!==null;}
+function emptyPlayerGrid(){return grid.every((row,r)=>row.every((value,c)=>!value||!!initial[r][c]));}
+function assistLabel(mode){return mode[0].toUpperCase()+mode.slice(1);}
+function freshStatistics(){return {startedAt:performance.now(),elapsedCs:0,undos:0,deadEnds:0,solutionPeeked:false,domainAssist:assistMode,frozen:false}}
 let stats=freshStatistics();
 function elapsedCentiseconds(){return stats.frozen?stats.elapsedCs:Math.floor((performance.now()-stats.startedAt)/10)}
 function formatTime(centiseconds){const hours=Math.floor(centiseconds/360000),mins=Math.floor(centiseconds/6000)%60,secs=Math.floor(centiseconds/100)%60,cs=centiseconds%100;const pad=v=>String(v).padStart(2,"0");return (hours?hours+":"+pad(mins):pad(mins))+":"+pad(secs)+"."+pad(cs)}
@@ -219,7 +371,7 @@ function updateStatistics(){
  $("stat-undos").textContent=stats.undos;
  $("stat-dead-ends").textContent=stats.deadEnds;
  $("stat-solution").textContent=stats.solutionPeeked?"Yes":"No";
- $("stat-domains").textContent=stats.domainAssist?"Yes":"No";
+ $("stat-domains").textContent=assistLabel(stats.domainAssist);
 }
 function showStatistics(show){$("statistics").hidden=!show;$("stats-toggle").setAttribute("aria-expanded",String(show));if(show){closePicker();toggleHelp(false);}render();updateStatistics()}
 function resetStatistics(){stats=freshStatistics();showStatistics(false)}
@@ -231,9 +383,10 @@ function capturePuzzle(){
  return {n,grid:grid.map(row=>row.slice()),initial:initial.map(row=>row.slice()),
  solution:solution.map(row=>row.slice()),clues:clues.slice(),selected,
  history:history.map(state=>({grid:state.grid.map(row=>row.slice()),invalidCandidates:cloneInvalidCandidates(state.invalidCandidates)})),
- moves:moves.map(move=>({...move,checked:move.checked?new Set(move.checked):undefined})),
- lastMove,checked:new Set(checked),autoDomains,pencilMode,manualCandidates:cloneManualCandidates(manualCandidates),invalidCandidates:cloneInvalidCandidates(invalidCandidates),
- isInfeasible,diagnostics:{empty:[...diagnostics.empty],clues:[...diagnostics.clues],missing:[...diagnostics.missing]},
+ moves:moves.map(move=>({...move})),
+ solutionView:structuredClone(solutionView),
+ lastMove,checked:new Set(checked),autoDomains,pencilMode,assistMode,deadEndDetection,redoHistory:structuredClone(redoHistory),wrongAssignments:new Map(wrongAssignments),manualCandidates:cloneManualCandidates(manualCandidates),invalidCandidates:cloneInvalidCandidates(invalidCandidates),
+ isInfeasible,diagnostics:{...diagnostics,empty:[...diagnostics.empty],clues:[...diagnostics.clues],missing:[...diagnostics.missing]},
  stats:{...stats,elapsedCs:elapsedCentiseconds()},statsVisible:!$("statistics").hidden,
  solutionKnown,sourceNote:$("source-note").textContent,feedback,
  size:$("size").value,difficulty:$("difficulty").value,
@@ -262,8 +415,8 @@ function undoLoad(){
  const state=loadBackup;confirmLoad();
  ++requestId; // An older async fetch must not overwrite the restored board.
  n=state.n;grid=state.grid;initial=state.initial;solution=state.solution;clues=state.clues;
- selected=state.selected;history=state.history;moves=state.moves;lastMove=state.lastMove;
- checked=state.checked;autoDomains=state.autoDomains;pencilMode=state.pencilMode;manualCandidates=state.manualCandidates;invalidCandidates=state.invalidCandidates;
+ selected=state.selected;history=state.history;moves=state.moves;lastMove=state.lastMove;solutionView=state.solutionView;
+ checked=state.checked;autoDomains=state.autoDomains;pencilMode=state.pencilMode;assistMode=state.assistMode;deadEndDetection=state.deadEndDetection;redoHistory=state.redoHistory;wrongAssignments=state.wrongAssignments;clearCooldown();manualCandidates=state.manualCandidates;invalidCandidates=state.invalidCandidates;
  isInfeasible=state.isInfeasible;diagnostics=state.diagnostics;solutionKnown=state.solutionKnown;
  stats={...state.stats,startedAt:performance.now()-state.stats.elapsedCs*10};
  $("size").value=state.size;$("difficulty").value=state.difficulty;
@@ -310,7 +463,7 @@ function retryCurated(){
  return start(10000);
 }
 function showLocalControls(show){$("local-controls").hidden=!show;$("new").hidden=!metadata&&show;$("retry").hidden=!!metadata&&!pendingPuzzleId;}
-function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render();if(isSolved())freezeStatistics();}
+function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render();if(isSolved())freezeStatistics();}
 function startLocal(preserveUrl=false){n=Number($("size").value);solution=latin(n);solutionKnown=true;const p=Number($("clue").value)/100,f=Number($("filled").value)/100;clues=computeClues(solution).map(v=>Math.random()<p?v:0);initial=solution.map(row=>row.map(v=>Math.random()<f?v:0));resetBoard();setPuzzleIdentity(null,{preserveUrl});$("source-note").textContent="Locally generated "+n+"×"+n+" puzzle · Uniqueness not guaranteed.";}
 function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues.length!==4*size||!Array.isArray(puzzle.givens)||puzzle.givens.length!==size*size||!Array.isArray(puzzle.canonical_solution)||puzzle.canonical_solution.length!==size*size)throw Error("Invalid puzzle dimensions");
  const valid=(values)=>values.every(v=>Number.isInteger(v)&&v>=0&&v<=size);
@@ -467,8 +620,8 @@ function evaluateDiagnostics(){
  clues.forEach((v,i)=>{if(v&&!constraintFeasible(i))found.clues.push(i)});
  return found;
 }
-function evaluateState(){diagnostics=evaluateDiagnostics();return !!(diagnostics.empty.length||diagnostics.clues.length||diagnostics.missing.length)}
-function diagnosticMessage(){const parts=[];if(diagnostics.empty.length)parts.push(diagnostics.empty.length+" empty domain(s)");if(diagnostics.clues.length)parts.push(diagnostics.clues.length+" violated clue(s)");if(diagnostics.missing.length)parts.push(diagnostics.missing.length+" missing row/column value(s)");return parts.join(", ")}
+function evaluateState(){if(assistMode==="off")return evaluateUnassisted();diagnostics=evaluateDiagnostics();return !!(diagnostics.empty.length||diagnostics.clues.length||diagnostics.missing.length)}
+function diagnosticMessage(){if(assistMode==="off")return unassistedMessage();const parts=[];if(diagnostics.empty.length)parts.push(diagnostics.empty.length+" empty domain(s)");if(diagnostics.clues.length)parts.push(diagnostics.clues.length+" violated clue(s)");if(diagnostics.missing.length)parts.push(diagnostics.missing.length+" missing row/column value(s)");return parts.join(", ")}
 
 function isSolved(){
  if(!grid.every(row=>row.every(v=>v>0)))return false;
@@ -484,26 +637,135 @@ function togglePencilMark(index,value){
  if(marks.size)manualCandidates.set(index,marks);else manualCandidates.delete(index);
  return added;
 }
+function cellEditable(r,c){
+ return grid[r]?.[c]!==undefined&&!initial[r][c]&&
+  (!grid[r][c]||(assistMode==="off"&&!pencilMode));
+}
+
+function filledMessage(r,c){
+ if(initial[r][c])return "Given cells cannot be changed.";
+ if(assistMode!=="off")return "Already filled. Use Undo to remove your last move.";
+ return pencilMode?"Use Pen to replace this height.":"Choose another height to replace it, or the same height to erase it.";
+}
+
+function updateNumberButton(button,value){
+ const r=Math.floor(selected/n),c=selected%n;
+ button.disabled=!!mpCooldown||!gameCanPlay()||showingSolution()||!$("statistics").hidden||isInfeasible||
+  !cellEditable(r,c)||(assistMode==="full"&&!isValid(r,c,value));
+ if(mpCooldown?.value===value){
+  if(!button.classList.contains("mp-cooling")){
+   button.style.setProperty("--mp-cooldown-offset",Math.min(0,mpCooldown.until-performance.now()-MP_COOLDOWN_MS)+"ms");
+   button.classList.add("mp-cooling");
+  }
+ }else{
+  button.classList.remove("mp-cooling");
+  button.style.removeProperty("--mp-cooldown-offset");
+ }
+}
+
+const pencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
+
+function refreshInput(){
+ for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
+  updateNumberButton(button,Number(button.textContent));
+ }
+ const locked=!gameCanPlay()||!$("statistics").hidden;
+ $("undo").disabled=locked||!!mpCooldown;
+ $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ $("domains").disabled=locked||!!mpCooldown;
+ $("show-solution").disabled=locked||!canShowSolution()||!!mpCooldown;
+ $("pencil").disabled=locked||pencilLocked();
+
+}
+
+function clearCooldown(){
+ clearTimeout(mpCooldownTimer);
+ mpCooldown=null;
+}
+
+function rejectHeight(value){
+ if(mpCooldown)return;
+ mpCooldown={value,until:performance.now()+MP_COOLDOWN_MS};
+ refreshInput();
+ setStatus("That height is unavailable here.");
+ mpCooldownTimer=setTimeout(()=>{
+  clearCooldown();
+  refreshInput();
+ },MP_COOLDOWN_MS);
+}
+
+function enterHeight(value){
+ if(setCell(value)!==false)closePicker();
+}
+
+function evaluateUnassisted(){
+ diagnostics={empty:[],clues:[],missing:[],duplicates:false};
+ if(!deadEndDetection)return false;
+ for(let i=0;i<n;i++){
+  const row=grid[i].filter(Boolean),column=grid.map(row=>row[i]).filter(Boolean);
+  if(new Set(row).size!==row.length||new Set(column).size!==column.length)diagnostics.duplicates=true;
+ }
+ clues.forEach((clue,i)=>{
+  if(!clue)return;
+  const line=getLine(Math.floor(i/n),i%n);
+  if(line.every(Boolean)&&visible(line)!==clue)diagnostics.clues.push(i);
+ });
+ return diagnostics.duplicates||diagnostics.clues.length>0;
+}
+
+function unassistedMessage(){
+ const problems=[];
+ if(diagnostics.duplicates)problems.push("repeated height in a row or column");
+ if(diagnostics.clues.length)problems.push("visibility clue mismatch");
+ return problems.join(", ");
+}
+
+function undoRequired(){
+ setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue.");
+}
+
+function isWrongAssignment(index){
+ if(!wrongAssignments.has(index))return false;
+ if(grid[Math.floor(index/n)]?.[index%n]===wrongAssignments.get(index))return true;
+ wrongAssignments.delete(index);return false;
+}
+function solutionMismatch(index){
+ const previous=solutionView?.state.grid;
+ const r=Math.floor(index/n),c=index%n,value=previous?.[r]?.[c];
+ return showingSolution()&&!!value&&value!==solution[r]?.[c];
+}
+function markSolutionMismatches(){
+ for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+  const value=grid[r][c];
+  if(value&&value!==solution[r][c])wrongAssignments.set(r*n+c,value);
+ }
+}
+function recordMove(move){redoHistory=[];history.push(snapshotState());moves.push(move);}
 function setCell(value){
+ if(!gameCanPlay()||showingSolution()||mpCooldown)return false;
+ if(isInfeasible){undoRequired();return false;}
  if(!$("statistics").hidden)return;
  confirmLoad();
  if(selected<0)return setStatus("Select an empty cell first.");
  const r=Math.floor(selected/n),c=selected%n;
  if(initial[r][c])return setStatus("Given cells cannot be changed.");
- if(grid[r][c])return setStatus("This cell is already filled. Only the most recent move can be removed using Undo.");
+ if(!cellEditable(r,c))return setStatus(filledMessage(r,c));
  if(!autoDomains&&pencilMode){
   const added=togglePencilMark(selected,value);
   if(added===null)return;
   render();setStatus(added?"Pencil mark added.":"Pencil mark removed.");return;
  }
- if(isInfeasible)return setStatus("This state is infeasible ("+diagnosticMessage()+"). Undo the last move to continue.");
- if(value&&(!Number.isInteger(value)||value<1||value>n||!isValid(r,c,value)))return setStatus("That number is already used in this row or column.");
- if(grid[r][c]===value)return;
- history.push(snapshotState());moves.push({index:selected,value});lastMove=selected;grid[r][c]=value;checked.clear();
+ if(!Number.isInteger(value)||value<1||value>n)return;
+ if(assistMode!=="off"&&!isValid(r,c,value)){
+  if(assistMode==="light"){rejectHeight(value);return false;}
+  return setStatus("That height is unavailable here.");
+ }
+ if(assistMode==="off"&&grid[r][c]===value)value=0;
+ recordMove({index:selected,value});lastMove=selected;grid[r][c]=value;wrongAssignments.delete(selected);checked.clear();
  isInfeasible=evaluateState();
  if(!stats.frozen){if(isInfeasible)stats.deadEnds++;}
  render();
- if(isInfeasible)return setStatus("Contradiction: "+diagnosticMessage()+". Undo the last move to continue; its assignment will be marked invalid.");
+ if(isInfeasible)return undoRequired();
  if(grid.every(row=>row.every(x=>x>0))){
   const solved=isSolved();setStatus(solved?"✓ Solved! All rows, columns and clues match.":"Grid filled, but rows, columns or edge clues do not match.");
   if(solved)freezeStatistics();
@@ -512,19 +774,39 @@ function setCell(value){
 function showSolution(){
  if(!$("statistics").hidden)return;
  confirmLoad();
- if(moves[moves.length-1]?.type==="solution"){$("undo").click();return;}
+ if(showingSolution()){hideSolution();return;}
+ if(!canShowSolution()||mpCooldown)return;
  if(isSolved())return setStatus("Puzzle already solved.");
  if(!solutionKnown||solution.length!==n||!solution.every(row=>Array.isArray(row)&&row.length===n))return setStatus("Solution is unavailable for this imported puzzle.");
  if(grid.every((row,r)=>row.every((value,c)=>value===solution[r][c])))return setStatus("Puzzle already solved.");
  if(!stats.frozen)stats.solutionPeeked=true;
- history.push(snapshotState());
- moves.push({type:"solution",checked:new Set(checked),priorLastMove:lastMove});
+ solutionView={state:snapshotState(),checked:new Set(checked),lastMove,selected,isInfeasible,diagnostics:structuredClone(diagnostics)};
  grid=solution.map(row=>row.slice());
  lastMove=-1;selected=-1;checked.clear();
  invalidCandidates=new Map();isInfeasible=false;diagnostics={empty:[],clues:[],missing:[]};
  closePicker();render();setStatus("Solution shown. Undo restores your previous board.");
 }
-function checkOne(i){if(!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
+function hideSolution(){
+ if(!showingSolution())return;
+ const view=solutionView;solutionView=null;
+ restoreState(view.state);checked=view.checked;lastMove=view.lastMove;selected=view.selected;
+ isInfeasible=view.isInfeasible;diagnostics=view.diagnostics;
+ markSolutionMismatches();closePicker();render();
+ setStatus(isInfeasible?"Solution hidden. Contradiction remains; undo to continue.":"Solution hidden. Incorrect assignments are marked red.");
+}
+function checkOne(i){if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
+// The board is rebuilt on selection, so track clicks by logical cell index,
+// not by the transient DOM element or the browser's global click count.
+const CELL_DOUBLE_CLICK_MS={touch:250,mouse:500,pen:250};
+let previousCellClick=null,cellPointerType=null;
+function resetCellClick(){previousCellClick=null;cellPointerType=null;}
+function isCellDoubleClick(index,now,pointerType){
+ if(!pointerType){resetCellClick();return false;}
+ const windowMs=CELL_DOUBLE_CLICK_MS[pointerType]??CELL_DOUBLE_CLICK_MS.mouse;
+ const double=previousCellClick?.index===index&&previousCellClick.pointerType===pointerType&&now>=previousCellClick.at&&now-previousCellClick.at<=windowMs;
+ previousCellClick=double?null:{index,at:now,pointerType};
+ return double;
+}
 function render(){
  const solved=isSolved(),b=$("board");
  b.style.setProperty("--n",n);b.style.setProperty("--count",n+2);b.replaceChildren();$("heading").textContent="Skyscrapers";
@@ -546,30 +828,43 @@ function render(){
     }
    }else e.textContent=grid[r][c];
    const noteText=!autoDomains&&!grid[r][c]&&marks?.size?" pencil marks "+[...marks].sort((a,b)=>a-b).join(", "):"";
-   e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText);
-   e.onclick=()=>{confirmLoad();selected=i;render();if(grid[r][c])setStatus(initial[r][c]?"Given cells cannot be changed.":"Already filled. Only Undo can remove your last move.");};
-   e.ondblclick=()=>openPicker(i);b.append(e);
+   const yellow=solutionMismatch(i),wrong=!showingSolution()&&isWrongAssignment(i);if(yellow)e.classList.add("solution-mismatch");if(wrong)e.classList.add("mp-wrong");e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText+(yellow?" corrected assignment":wrong?" incorrect assignment":""));
+   e.onclick=event=>{
+    if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden){resetCellClick();return;}
+    // Older browsers dispatch click as MouseEvent; remember the actual
+    // pointerdown type as a fallback, even when the board is rebuilt.
+    const pointerType=event.detail>0?(event.pointerType||cellPointerType||(event.sourceCapabilities?.firesTouchEvents?"touch":"mouse")):null;
+    cellPointerType=null;
+    if(!$("picker").hidden)closePicker();
+    const double=isCellDoubleClick(i,performance.now(),pointerType);
+    if(double){openPicker(i);return;}
+    confirmLoad();selected=i;render();if(grid[r][c]&&!isInfeasible)setStatus(filledMessage(r,c));
+   };
+   b.append(e);
   }
   clue(3*n+r);
  }
  blank();for(let c=0;c<n;c++)clue(n+c);blank();
  $("show-solution").disabled=!solutionKnown;
- $("show-solution").textContent=moves[moves.length-1]?.type==="solution"?"Hide solution":"Show solution";
+ $("show-solution").textContent=showingSolution()?"Hide solution":"Show solution";
  const pad=$("pad");pad.replaceChildren();
  for(let v=1;v<=n;v++){
   const e=document.createElement("button"),r=Math.floor(selected/n),c=selected%n;
   e.textContent=v;
-  e.disabled=selected<0||!!grid[r]?.[c]||((autoDomains||!pencilMode)&&!isValid(r,c,v));
+  updateNumberButton(e,v);
   e.setAttribute("aria-pressed",String(!autoDomains&&pencilMode&&!!manualCandidates.get(selected)?.has(v)));
-  e.onclick=()=>setCell(v);pad.append(e);
+  e.onclick=()=>enterHeight(v);pad.append(e);
  }
  $("pencil").replaceChildren(document.createTextNode(pencilMode?"Use Pen (":"Use Pencil ("),Object.assign(document.createElement("strong"),{textContent:"t"}),document.createTextNode(")"));
- $("pencil").setAttribute("aria-pressed",String(pencilMode));
- $("domains").textContent=autoDomains?"Domains: Auto":"Domains: Manual";
- $("domains").setAttribute("aria-pressed",String(autoDomains));
- const locked=!$("statistics").hidden;
+ $("pencil").hidden=autoDomains;$("pencil").setAttribute("aria-pressed",String(pencilMode));
+ $("domains").textContent="Assist: "+assistLabel(assistMode);
+ const locked=!$("statistics").hidden||!gameCanPlay()||showingSolution();
  if(locked){b.querySelectorAll("button").forEach(button=>button.disabled=true);pad.querySelectorAll("button").forEach(button=>button.disabled=true);}
- for(const id of ["undo","show-solution","pencil","domains"])$(id).disabled=locked||(id==="show-solution"&&!solutionKnown)||(id==="pencil"&&autoDomains);
+ $("undo").disabled=!$("statistics").hidden||!gameCanPlay()||!!mpCooldown;
+ $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ $("pencil").disabled=locked||pencilLocked();
+ $("domains").disabled=locked||!!mpCooldown;
+ $("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;
 }
 function load(){try{const raw=$("puzzle").value.trim();if(/^v1:/.test(raw)){loadById(raw,10000,false,true);return;}const groups=[...raw.matchAll(/"([^"]*)"/g)].map(x=>x[1]);if(!groups.length)throw Error("Expected a quoted clue string.");const a=groups[0].trim().split(/\s+/).map(Number),size=a.length/4;if(!Number.isInteger(size)||size<4||size>9||a.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid clues or size.");const values=groups.length>1?groups[1].trim().split(/\s+/).map(Number):Array(size*size).fill(0);if(values.length!==size*size||values.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid grid.");// Validate the supplied grid before modifying the current game.
  const candidate=Array.from({length:size},(_,r)=>values.slice(r*size,(r+1)*size));
@@ -577,22 +872,44 @@ function load(){try{const raw=$("puzzle").value.trim();if(/^v1:/.test(raw)){load
   for(let k=0;k<size;k++)if((k!==c&&candidate[r][k]===candidate[r][c])||(k!==r&&candidate[k][c]===candidate[r][c]))throw Error("Duplicate initial values.");
  }
  const previous=capturePuzzle();confirmLoad();
- n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
-$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=()=>{confirmLoad();if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");const invalid=isInfeasible;restoreState(history.pop());const move=moves.pop();if(!stats.frozen&&move?.type!=="solution")stats.undos++;lastMove=move?.type==="solution"?move.priorLastMove:(moves.length?moves[moves.length-1].index:-1);
- if(move?.type==="solution"){checked=move.checked;}
- if(invalid&&move&&move.type!=="solution"){if(!invalidCandidates.has(move.index))invalidCandidates.set(move.index,new Set());invalidCandidates.get(move.index).add(move.value)}
- isInfeasible=evaluateState();if(move?.type!=="solution")checked.clear();closePicker();render();
+ n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
+$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)undoMove();};$("redo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)redoMove();};$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
+function undoMove(){
+ confirmLoad();
+ if(showingSolution()){hideSolution();return;}
+ if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");
+ const invalid=isInfeasible,move=moves.pop();
+ redoHistory.push({state:snapshotState(),move,lastMove,checked:new Set(checked)});
+ restoreState(history.pop());
+ if(!stats.frozen)stats.undos++;
+ lastMove=moves.length?moves[moves.length-1].index:-1;
+ if(invalid&&move&&move.type!=="reveal"&&assistMode!=="off"){
+  if(!invalidCandidates.has(move.index))invalidCandidates.set(move.index,new Set());
+  invalidCandidates.get(move.index).add(move.value);
+ }
+ isInfeasible=evaluateState();checked.clear();closePicker();render();
  if(isInfeasible)setStatus("Contradiction remains after undo: "+diagnosticMessage()+". Undo again to continue.");
- else setStatus(move?.type==="solution"?"Solution reveal undone.":invalid?"Invalid assignment undone and excluded from its cell's domain.":"Move undone.")};$("pencil").onclick=()=>{confirmLoad();if(autoDomains)return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
-function closePicker(){$("picker").hidden=true}
+ else setStatus(invalid?(assistMode==="off"?"Invalid move undone.":"Invalid move undone. That height is now ruled out for this cell."):"Move undone.");
+}
+function redoMove(){
+ if(!redoHistory.length||showingSolution())return;
+ confirmLoad();const entry=redoHistory.pop();history.push(snapshotState());restoreState(entry.state);
+ moves.push(entry.move);lastMove=entry.lastMove;checked=entry.checked;
+ isInfeasible=evaluateState();closePicker();render();
+ if(isInfeasible)return undoRequired();
+ if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}
+ else setStatus("Move redone.");
+}
+function closePicker(){resetCellClick();$("picker").hidden=true}
 function openPicker(i){
- if(!$("statistics").hidden)return;
+ if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
+ if(isInfeasible)return undoRequired();
  confirmLoad();
  const r=Math.floor(i/n),c=i%n;selected=i;render();
- if(grid[r][c])return setStatus(initial[r][c]?"Given cells cannot be changed.":"Already filled. Only Undo can remove your last move.");
+ if(!cellEditable(r,c))return setStatus(filledMessage(r,c));
  const cell=$("board").querySelectorAll(".cell")[i],rect=cell.getBoundingClientRect(),picker=$("picker"),pad=$("picker-pad");
  pad.replaceChildren();$("picker-title").textContent="Row "+(r+1)+" · Column "+(c+1);
- for(let v=1;v<=n;v++){const btn=document.createElement("button");btn.textContent=v;btn.disabled=(autoDomains||!pencilMode)&&!isValid(r,c,v);btn.onclick=()=>{closePicker();setCell(v)};pad.append(btn)}
+ for(let v=1;v<=n;v++){const btn=document.createElement("button");btn.textContent=v;updateNumberButton(btn,v);btn.onclick=()=>enterHeight(v);pad.append(btn)}
  picker.hidden=false;
  const w=picker.offsetWidth,h=picker.offsetHeight;
  // Center over the clicked cell; clamp to viewport near edges and on phones.
@@ -601,9 +918,54 @@ function openPicker(i){
  pad.querySelector("button:not(:disabled)")?.focus();
 }
 $("picker-close").onclick=closePicker;
-document.addEventListener("pointerdown",e=>{if(!$("picker").hidden&&!$("picker").contains(e.target)&&!e.target.closest(".cell"))closePicker()});
+document.addEventListener("pointerdown",e=>{
+ if(!e.target.closest("#board .cell")){
+  resetCellClick();
+  if(!$("picker").hidden&&!$("picker").contains(e.target))closePicker();
+ }else if(e.isPrimary&&e.button===0){
+  cellPointerType=e.pointerType||"mouse";
+ }else resetCellClick();
+});
+document.addEventListener("pointercancel",resetCellClick);
+document.addEventListener("keydown",resetCellClick);
+window.addEventListener("blur",resetCellClick);
 window.addEventListener("resize",closePicker);
-$("domains").onclick=()=>{confirmLoad();autoDomains=!autoDomains;if(autoDomains){pencilMode=false;if(!stats.frozen)stats.domainAssist=true;}closePicker();render();setStatus(autoDomains?"Auto domains: showing calculated candidates.":"Manual domains: showing your pencil notes.");};
+function renderAssistOptions(){
+ const empty=emptyPlayerGrid();
+ for(const input of $("assist-dialog").querySelectorAll('input[name="assist-mode"]')){
+  input.checked=input.value===assistMode;
+  input.disabled=!empty&&((input.value==="off")!==(assistMode==="off"));
+ }
+ $("assist-dead-ends").disabled=assistMode!=="off";
+ $("assist-dead-ends").setAttribute("aria-checked",String(deadEndDetection));
+ $("assist-dead-ends-value").textContent=deadEndDetection?"On":"Off";
+ $("assist-note").hidden=empty;
+}
+function selectAssist(mode){
+ if(!["off","light","full"].includes(mode)||(!emptyPlayerGrid()&&((mode==="off")!==(assistMode==="off"))))return;
+ if(mode!==assistMode){
+  const crossesOff=(mode==="off")!==(assistMode==="off");
+  if(crossesOff){history=[];moves=[];redoHistory=[];lastMove=-1;invalidCandidates=new Map();checked.clear();wrongAssignments=new Map();}
+  assistMode=mode;autoDomains=mode==="full";
+  if(autoDomains){pencilMode=false;}
+  if(mode!=="off")deadEndDetection=true;
+  else invalidCandidates=new Map();
+  if(!stats.frozen)stats.domainAssist=mode;
+  isInfeasible=evaluateState();
+  render();
+ }
+ renderAssistOptions();
+}
+$("domains").onclick=()=>{confirmLoad();if(!gameCanPlay()||mpCooldown)return;closePicker();renderAssistOptions();$("assist-dialog").showModal();};
+$("assist-dialog").onchange=e=>{
+ if(e.target.name==="assist-mode")selectAssist(e.target.value);
+};
+$("assist-dead-ends").onclick=()=>{
+ if(assistMode!=="off")return;
+ deadEndDetection=!deadEndDetection;isInfeasible=evaluateState();renderAssistOptions();render();
+ if(isInfeasible)undoRequired();else setStatus("Dead-end detection "+(deadEndDetection?"on.":"off."));
+};
+$("assist-close").onclick=()=>$("assist-dialog").close();
 $("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});$("copy").onclick=async()=>{let s=puzzleText();$("puzzle").value=s;try{await navigator.clipboard.writeText(s);setStatus("Puzzle copied.")}catch{setStatus("Puzzle shown in text box; copy it from there.")}};
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
@@ -618,7 +980,7 @@ function finishPencilKey(restoreOnBlur=false){
   setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");
  }
 }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!$("picker").hidden)closePicker();setCell(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
+document.addEventListener("keydown",e=>{if($("assist-dialog").open)return;if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){$("redo").click();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
 document.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="t")finishPencilKey();if(e.key.toLowerCase()==="u"&&undoKeyDownAt!==null){const pressedAt=undoKeyDownAt;undoKeyDownAt=null;if(performance.now()-pressedAt<250&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&$("statistics").hidden&&!["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))$("undo").click();}});
 window.addEventListener("blur",()=>{finishPencilKey(true);undoKeyDownAt=null;});
 updateAvailability();beginStartup();

@@ -5,13 +5,19 @@
     <p class="sub" id="mp-count"></p>
     <p id="mp-clock"></p>
   </header>
-  <div class="mp-table-frame">
+  <div class="mp-table-frame" id="mp-ranking-table" tabindex="-1" aria-controls="mp-ranking-dialog" aria-expanded="false">
     <table class="mp-table" aria-labelledby="mp-ranking-heading">
       <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Status</th></tr></thead>
       <tbody id="mp-results"></tbody>
     </table>
   </div>
+  <button id="mp-ranking-expand" type="button" class="mp-details-link" hidden>Detailed results ↗</button>
 </section>
+<dialog id="mp-ranking-dialog" aria-labelledby="mp-details-title">
+ <header><h2 id="mp-details-title">Round results</h2><button id="mp-ranking-close" type="button" aria-label="Close round results">×</button></header>
+ <p class="sub">Puzzle times and hint usage. Incomplete puzzles score +1 per correct entry and −1 per incorrect entry; givens and blank cells are excluded.</p>
+ <div class="mp-details-scroll"><table class="mp-table"><thead><tr id="mp-details-head"></tr></thead><tbody id="mp-details-body"></tbody></table></div>
+</dialog>
 <aside class="panel controls" id="mp-panel" aria-labelledby="mp-heading">
   <header class="mp-header">
     <h2 id="mp-heading">Multiplayer</h2>
@@ -47,8 +53,10 @@
           <input id="mp-difficulty" type="range" min="0" max="7" step="1" value="2" aria-valuetext="Medium" aria-describedby="mp-availability" disabled>
           <p id="mp-availability" class="sub" hidden></p>
         </div>
+        <hr class="mp-setting-divider">
         <fieldset class="mp-mode" id="mp-domain-assist" disabled>
-          <legend>Domain assist</legend>
+          <legend class="mp-mode-legend">Domain assist</legend>
+          <span class="mp-mode-label" aria-hidden="true">Domain assist</span>
           <div class="mp-mode-options">
             <label><input type="radio" name="mp-assist-mode" value="full"><span>Full</span></label>
             <label><input type="radio" name="mp-assist-mode" value="light"><span>Light</span></label>
@@ -60,6 +68,14 @@
           <button id="mp-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="mp-dead-ends-label" disabled>
             <span id="mp-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span>
           </button>
+        </div>
+        <hr class="mp-setting-divider">
+        <div class="mp-hint-setting">
+          <label for="mp-puzzle-count">Puzzles per round</label>
+          <div class="mp-hint-field">
+            <input id="mp-puzzle-count-range" type="range" min="1" max="15" step="1" value="1" aria-label="Puzzles per round (slider, 1–15)" disabled>
+            <input id="mp-puzzle-count" type="text" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" value="1" aria-label="Puzzles per round (1–15)" disabled>
+          </div>
         </div>
         <div class="mp-hint-setting">
           <label for="mp-reveals">Reveals per player</label>
@@ -75,9 +91,12 @@
             <input id="mp-checks" type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" value="0" aria-label="Checks (0–999)" disabled>
           </div>
         </div>
-        <p class="sub mp-hint-note">0 disables a hint. Enter up to 999 in the box.</p>
+        <p class="sub mp-hint-note">Hints are shared across puzzles in a round. 0 disables a hint; enter up to 999.</p>
+        <hr class="mp-setting-divider">
         <button id="mp-start" class="primary" type="button" hidden>Start round</button>
+        <div id="mp-grants" class="mp-grants" hidden><span>Grant to every player</span><div><button id="mp-grant-check" type="button">+1 Check</button><button id="mp-grant-reveal" type="button">+1 Reveal</button></div></div>
         <button id="mp-end" class="primary mp-secondary" type="button" hidden>End round</button>
+        <button id="mp-review" class="primary mp-secondary" type="button" hidden>Allow solution review</button>
         <button id="mp-next" class="primary" type="button" hidden>Next round</button>
       </section>
       <section class="mp-roster" aria-labelledby="mp-players-heading">

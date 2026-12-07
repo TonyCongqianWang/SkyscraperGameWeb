@@ -33,6 +33,9 @@ test("Cloudflare build leaves original intact and generates syntactically valid 
  assert.equal(fs.readFileSync(path.join(root,"index.html"),"utf8"),original);
  const html=fs.readFileSync(path.join(root,"cloudflare/dist/multiplayer.html"),"utf8");
  assert.ok(html.includes('id="mp-ranking"'));
+ assert.match(html, /<\/dl><button id="mp-next-puzzle"[^>]*>Next puzzle<\/button><p id="mp-finish-place" hidden><\/p><\/section>/);
+ assert.match(html, /class="mp-main-actions"><div class="mp-history-slot"><div id="mp-history"[^\n]*id="pencil"[^\n]*class="mp-extra-actions"/);
+ assert.ok(html.includes('.mp-history-slot > [hidden]{visibility:hidden;pointer-events:none}'));
  assert.ok(html.includes("mpStartup();"));
  for(const kind of ["reveals","checks"]){
   assert.ok(html.includes('id="mp-'+kind+'-range" type="range" min="0" max="15" step="1" value="0"'));
@@ -75,4 +78,70 @@ test("hint limits, private receipts, and independent player budgets",async()=>{
  assert.deepEqual(roomView(room,"b",new Set(),0,true).round.hints,{reveal:1,check:2});
  assert.equal(viewA.round.puzzle.solution,undefined);
  assert.equal(consumeHint(round,"b",{}, {kind:"reveal",index:1}),null);
+});
+
+test("host grant updates all player balances without changing lobby allowance",async()=>{
+ const {grantHint,consumeHint,roomView}=await import("../cloudflare/validation.mjs");
+ const settings={reveals:1,checks:1},round={participants:["a","b"],puzzle:{size:4,solution:"1234234134124123",givens:"0000000000000000",clues:"0000000000000000"},results:[],hints:{}};
+ round.hints.a=consumeHint(round,"a",settings,{kind:"check",index:0,value:2});
+ assert.equal(grantHint(round,settings,"check"),true);
+ assert.equal(round.hints.a.check,1);assert.equal(round.hints.b.check,2);
+ assert.equal(round.hints.a.last.correct,false);assert.equal(settings.checks,1);
+ assert.equal(grantHint(round,settings,"reveal"),true);
+ assert.equal(round.hints.a.reveal,2);assert.equal(round.hints.b.reveal,2);
+ assert.equal(grantHint(round,settings,"invalid"),false);
+ const room={host:"a",settings,players:[{id:"a",name:"A"},{id:"b",name:"B"}],phase:"running",round};
+ round.solutionRevealed=true;
+ assert.equal(roomView(room,"b",new Set(),0).round.reviewSolution,undefined);
+ room.phase="finished";round.results.push({playerId:"a",finishedAt:1});
+ assert.equal(roomView(room,"a",new Set(),0).round.reviewSolution,undefined);
+ assert.deepEqual(roomView(room,"b",new Set(),0).round.reviewSolution,[...round.puzzle.solution].map(Number));
+});
+
+test("incomplete scores penalize wrong assignments and detailed results retain per-puzzle hint usage",async()=>{
+ const {correctAssignments,rankedProgress,roundDetails,roomView}=await import("../cloudflare/validation.mjs");
+ const puzzle={size:4,solution:"1234234134124123",givens:"1000000000000000",clues:"0000000000000000"};
+ const board=[1,2,1,1,...Array(12).fill(0)];
+ assert.equal(correctAssignments(board,puzzle),-1);
+ assert.equal(correctAssignments([1,2,0,0,...Array(12).fill(0)],puzzle),1);
+ const round={id:"round",puzzles:[puzzle,puzzle],startAt:100,endedAt:1000,participants:["a","b","c"],results:[{playerId:"a",name:"A",elapsedMs:500,finishedAt:600}],hints:{b:{reveal:0,check:1,last:null}},progress:{
+ a:{index:1,startedAt:400,completed:[{elapsedMs:200},{elapsedMs:200}]},
+ b:{index:0,startedAt:100,completed:[],board,hintUses:{0:{reveal:1,check:1}}},
+ c:{index:0,startedAt:100,completed:[],board:[1,2,0,0,...Array(12).fill(0)]}
+ }};
+ const room={host:"a",settings:{reveals:1,checks:2},phase:"finished",players:[{id:"a",name:"A"},{id:"b",name:"B"},{id:"c",name:"C"}],round};
+ assert.deepEqual(rankedProgress(room).map(r=>r.playerId),["a","c","b"]);
+ const b=roundDetails(room).find(r=>r.playerId==="b");
+ assert.equal(b.correct,-1);assert.equal(b.checks,1);assert.equal(b.reveals,1);
+ assert.deepEqual(b.puzzles,[{elapsedMs:900,completed:false,checks:1,reveals:1},{elapsedMs:null,completed:false,checks:0,reveals:0}]);
+ assert.equal(roomView(room,"a",new Set(),1000).round.completedPuzzles.length,2);
+ room.phase="running";
+ assert.equal(roomView(room,"b",new Set(),500).round.details,undefined);
+ assert.ok(rankedProgress(room).every(r=>r.correct===undefined));
+});
+
+test("both game modes share one satin gold theme without altering feedback colors",()=>{
+ const original=fs.readFileSync(path.join(root,"index.html"),"utf8");
+ const multiplayer=fs.readFileSync(path.join(root,"cloudflare/multiplayer.css"),"utf8");
+ const styles=original.match(/<style>([\s\S]*?)<\/style>/)[1];
+ const definitions=new Set([...styles.matchAll(/(--theme-[\w-]+)\s*:/g)].map(m=>m[1]));
+ for(const [,token] of (styles+multiplayer).matchAll(/var\((--theme-[\w-]+)/g))assert.ok(definitions.has(token),token);
+ const palette=new Map([...styles.matchAll(/(--palette-[\w-]+):(#\w{6});/g)].map(m=>[m[1],m[2]]));
+ assert.equal(palette.size,16);
+ for(const [,token] of styles.matchAll(/var\((--palette-[\w-]+)/g))assert.ok(palette.has(token),token);
+ // Match the main branch's panel, normal cell, and given cell exactly.
+ assert.equal(palette.get("--palette-parchment-light"),"#fffdfa");
+ assert.equal(palette.get("--palette-sand-light"),"#fffaf0");
+ assert.equal(palette.get("--palette-sand-soft"),"#f0dfbd");
+ assert.match(styles,/--theme-panel:var\(--palette-parchment-light\)/);
+ assert.match(styles,/--theme-cell:var\(--palette-sand-light\)/);
+ assert.match(styles,/--theme-given:var\(--palette-sand-soft\)/);
+ assert.match(styles,/--theme-gold-top:var\(--palette-ochre-soft\)/);
+ assert.match(styles,/--theme-gold-bottom:var\(--palette-ochre-medium\)/);
+ assert.match(multiplayer,/#mp-panel #mp-start:not\(:disabled\)[^{]*\{background:var\(--theme-primary\)/);
+ assert.match(styles,/\.cell\.solution-mismatch\{background:#fff0a5!important/);
+ assert.match(styles,/\.cell\.mp-wrong\{background:#ffe0dc!important/);
+ assert.match(styles,/\.cell\.given\{background:var\(--theme-given\)/);
+ assert.match(styles,/\.cell\.latest\{background:var\(--theme-last-move\)!important;box-shadow:inset 0 0 0 3px var\(--theme-last-move-border\)/);
+ assert.match(styles,/\.cell\.contradiction\{background:#e7a69c!important/);
 });
