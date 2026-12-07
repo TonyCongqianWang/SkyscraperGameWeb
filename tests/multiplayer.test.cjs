@@ -126,8 +126,18 @@ test("both game modes share one satin gold theme without altering feedback color
  const styles=original.match(/<style>([\s\S]*?)<\/style>/)[1];
  const definitions=new Set([...styles.matchAll(/(--theme-[\w-]+)\s*:/g)].map(m=>m[1]));
  for(const [,token] of (styles+multiplayer).matchAll(/var\((--theme-[\w-]+)/g))assert.ok(definitions.has(token),token);
- assert.match(styles,/--theme-gold-top:#f7d38b/);
- assert.match(styles,/--theme-gold-bottom:#e0a443/);
+ const palette=new Map([...styles.matchAll(/(--palette-[\w-]+):(#\w{6});/g)].map(m=>[m[1],m[2]]));
+ assert.equal(palette.size,16);
+ for(const [,token] of styles.matchAll(/var\((--palette-[\w-]+)/g))assert.ok(palette.has(token),token);
+ // Match the main branch's panel, normal cell, and given cell exactly.
+ assert.equal(palette.get("--palette-parchment-light"),"#fffdfa");
+ assert.equal(palette.get("--palette-sand-light"),"#fffaf0");
+ assert.equal(palette.get("--palette-sand-soft"),"#f0dfbd");
+ assert.match(styles,/--theme-panel:var\(--palette-parchment-light\)/);
+ assert.match(styles,/--theme-cell:var\(--palette-sand-light\)/);
+ assert.match(styles,/--theme-given:var\(--palette-sand-soft\)/);
+ assert.match(styles,/--theme-gold-top:var\(--palette-ochre-soft\)/);
+ assert.match(styles,/--theme-gold-bottom:var\(--palette-ochre-medium\)/);
  assert.match(multiplayer,/#mp-panel #mp-start:not\(:disabled\)[^{]*\{background:var\(--theme-primary\)/);
  assert.match(styles,/\.cell\.solution-mismatch\{background:#fff0a5!important/);
  assert.match(styles,/\.cell\.mp-wrong\{background:#ffe0dc!important/);

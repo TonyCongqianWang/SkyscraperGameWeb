@@ -4,36 +4,57 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Skyscrapers — Play Online</title>
 <style>
-/* Shared theme tokens: edit these to restyle both game modes.
-   Two coordinated ramps: low-chroma parchment surfaces and higher-chroma
-   ochre accents. Separate roles for givens, last move, and semantic feedback. */
+/* Shared 4 × 4 palette: rows increase depth, columns increase chroma.
+   Edit the 16 swatches here; semantic roles below derive from them.
+   Error, success, and solution-correction colors remain independent. */
 :root{
-  --theme-page:#f8efdf;
-  --theme-panel:#fff9ed;
-  --theme-cell:#fffcf5;
-  --theme-given:#f6eddb;
-  --theme-text:#493622;
-  --theme-muted:#756044;
-  --theme-link:#805115;
-  --theme-sand:#f5e4c4;
-  --theme-sand-strong:#efd7aa;
-  --theme-hover:#e7bd77;
-  --theme-border:#ccad78;
-  --theme-divider:#e9d6b4;
-  --theme-gold-border:#bf8b36;
-  --theme-gold-accent:#c58b32;
-  --theme-gold-deep:#a87325;
-  --theme-last-move:#f7dfb3;
-  --theme-last-move-border:#c18a32;
-  --theme-gold-top:#f7d38b;
-  --theme-gold-mid:#edbc61;
-  --theme-gold-bottom:#e0a443;
-  --theme-gold-hover-top:#fadca0;
-  --theme-gold-hover-bottom:#e9b151;
-  --theme-sand-top:#f9ead0;
-  --theme-sand-bottom:#efd2a0;
-  --theme-highlight:#fff1cbb3;
-  --theme-shadow:#80511520;
+  /* light */
+  --palette-parchment-light:#fffdfa;
+  --palette-sand-light:#fffaf0;
+  --palette-honey-light:#fff6e2;
+  --palette-ochre-light:#fff2d6;
+  /* soft */
+  --palette-parchment-soft:#f0e9dd;
+  --palette-sand-soft:#f0dfbd;
+  --palette-honey-soft:#f4dba8;
+  --palette-ochre-soft:#f7d38b;
+  /* medium */
+  --palette-parchment-medium:#c6b395;
+  --palette-sand-medium:#ccad78;
+  --palette-honey-medium:#d9ad61;
+  --palette-ochre-medium:#e0a443;
+  /* deep */
+  --palette-parchment-deep:#756044;
+  --palette-sand-deep:#8b693d;
+  --palette-honey-deep:#98702f;
+  --palette-ochre-deep:#a87325;
+  /* Surface, text, and interaction roles shared by both game modes. */
+  --theme-page:color-mix(in srgb,var(--palette-parchment-light) 35%,var(--palette-parchment-soft));
+  --theme-panel:var(--palette-parchment-light);
+  --theme-cell:var(--palette-sand-light);
+  --theme-given:var(--palette-sand-soft);
+  --theme-text:color-mix(in srgb,var(--palette-parchment-deep) 65%,black);
+  --theme-muted:var(--palette-parchment-deep);
+  --theme-link:color-mix(in srgb,var(--palette-ochre-deep) 78%,black);
+  --theme-sand:color-mix(in srgb,var(--palette-honey-soft) 52%,var(--palette-honey-light));
+  --theme-sand-strong:var(--palette-honey-soft);
+  --theme-hover:color-mix(in srgb,var(--palette-ochre-soft) 60%,var(--palette-ochre-medium));
+  --theme-border:var(--palette-sand-medium);
+  --theme-divider:color-mix(in srgb,var(--palette-sand-soft) 82%,var(--palette-parchment-medium));
+  --theme-gold-border:color-mix(in srgb,var(--palette-ochre-medium) 55%,var(--palette-ochre-deep));
+  --theme-gold-accent:color-mix(in srgb,var(--palette-ochre-medium) 68%,var(--palette-ochre-deep));
+  --theme-gold-deep:var(--palette-ochre-deep);
+  --theme-last-move:color-mix(in srgb,var(--palette-ochre-soft) 64%,var(--palette-ochre-light));
+  --theme-last-move-border:color-mix(in srgb,var(--palette-ochre-medium) 60%,var(--palette-ochre-deep));
+  --theme-gold-top:var(--palette-ochre-soft);
+  --theme-gold-mid:color-mix(in srgb,var(--palette-ochre-soft) 52%,var(--palette-ochre-medium));
+  --theme-gold-bottom:var(--palette-ochre-medium);
+  --theme-gold-hover-top:color-mix(in srgb,var(--palette-ochre-soft) 70%,var(--palette-ochre-light));
+  --theme-gold-hover-bottom:color-mix(in srgb,var(--palette-ochre-medium) 75%,var(--palette-ochre-soft));
+  --theme-sand-top:color-mix(in srgb,var(--palette-honey-light) 48%,var(--palette-sand-soft));
+  --theme-sand-bottom:var(--palette-honey-soft);
+  --theme-highlight:color-mix(in srgb,var(--palette-ochre-light) 70%,transparent);
+  --theme-shadow:color-mix(in srgb,var(--palette-ochre-deep) 13%,transparent);
   --theme-disabled-bg:#e8e2d7;
   --theme-disabled-border:#c8c0b3;
   --theme-disabled-text:#777;
