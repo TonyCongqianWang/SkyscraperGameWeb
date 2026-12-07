@@ -119,3 +119,16 @@ test("incomplete scores penalize wrong assignments and detailed results retain p
  assert.equal(roomView(room,"b",new Set(),500).round.details,undefined);
  assert.ok(rankedProgress(room).every(r=>r.correct===undefined));
 });
+
+test("both game modes share one satin gold theme without altering feedback colors",()=>{
+ const original=fs.readFileSync(path.join(root,"index.html"),"utf8");
+ const multiplayer=fs.readFileSync(path.join(root,"cloudflare/multiplayer.css"),"utf8");
+ const styles=original.match(/<style>([\s\S]*?)<\/style>/)[1];
+ const definitions=new Set([...styles.matchAll(/(--theme-[\w-]+)\s*:/g)].map(m=>m[1]));
+ for(const [,token] of (styles+multiplayer).matchAll(/var\((--theme-[\w-]+)/g))assert.ok(definitions.has(token),token);
+ assert.match(styles,/--theme-gold-top:#f5d58b/);
+ assert.match(styles,/--theme-gold-bottom:#dfb04f/);
+ assert.match(multiplayer,/#mp-panel #mp-start:not\(:disabled\)[^{]*\{background:var\(--theme-primary\)/);
+ assert.match(styles,/\.cell\.solution-mismatch\{background:#fff0a5!important/);
+ assert.match(styles,/\.cell\.mp-wrong\{background:#ffe0dc!important/);
+});
