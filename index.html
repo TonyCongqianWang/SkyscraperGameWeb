@@ -5,29 +5,33 @@
 <title>Skyscrapers — Play Online</title>
 <style>
 /* Shared theme tokens: edit these to restyle both game modes.
-   Semantic feedback colors are independent of the decorative palette. */
+   Two coordinated ramps: low-chroma parchment surfaces and higher-chroma
+   ochre accents. Separate roles for givens, last move, and semantic feedback. */
 :root{
-  --theme-page:#faf6ed;
-  --theme-panel:#fffaf0;
-  --theme-cell:#fffdf8;
+  --theme-page:#f8efdf;
+  --theme-panel:#fff9ed;
+  --theme-cell:#fffcf5;
+  --theme-given:#f6eddb;
   --theme-text:#493622;
   --theme-muted:#756044;
   --theme-link:#805115;
-  --theme-sand:#f5e9d0;
-  --theme-sand-strong:#ebd7ad;
-  --theme-hover:#e4c384;
-  --theme-border:#ccb184;
-  --theme-divider:#e5d6b7;
-  --theme-gold-border:#bf943f;
-  --theme-gold-accent:#c39b49;
-  --theme-gold-deep:#98702f;
-  --theme-gold-top:#f5d58b;
-  --theme-gold-mid:#ebc36b;
-  --theme-gold-bottom:#dfb04f;
-  --theme-gold-hover-top:#f9dfa2;
-  --theme-gold-hover-bottom:#e5b857;
-  --theme-sand-top:#f7ecd5;
-  --theme-sand-bottom:#ead4a7;
+  --theme-sand:#f5e4c4;
+  --theme-sand-strong:#efd7aa;
+  --theme-hover:#e7bd77;
+  --theme-border:#ccad78;
+  --theme-divider:#e9d6b4;
+  --theme-gold-border:#bf8b36;
+  --theme-gold-accent:#c58b32;
+  --theme-gold-deep:#a87325;
+  --theme-last-move:#f7dfb3;
+  --theme-last-move-border:#c18a32;
+  --theme-gold-top:#f7d38b;
+  --theme-gold-mid:#edbc61;
+  --theme-gold-bottom:#e0a443;
+  --theme-gold-hover-top:#fadca0;
+  --theme-gold-hover-bottom:#e9b151;
+  --theme-sand-top:#f9ead0;
+  --theme-sand-bottom:#efd2a0;
   --theme-highlight:#fff1cbb3;
   --theme-shadow:#80511520;
   --theme-disabled-bg:#e8e2d7;
@@ -68,9 +72,9 @@ a{color:var(--theme-link)}
 .board{--board-side:min(100%, 67vh, 690px);width:var(--board-side);height:auto;aspect-ratio:1;grid-template-columns:repeat(var(--count),minmax(0,1fr));grid-template-rows:repeat(var(--count),minmax(0,1fr));gap:3px;margin:20px auto}
 .cell,.clue,.blank{min-width:0;min-height:0;border-radius:7px;aspect-ratio:auto}
 .cell{background:var(--theme-cell);color:var(--theme-text);border:1px solid var(--theme-border);font-size:clamp(16px,2.2vw,29px)}
-.cell.given{background:var(--theme-sand-strong);color:var(--theme-text)}
+.cell.given{background:var(--theme-given);color:var(--theme-text)}
 .cell.active{outline:3px solid var(--theme-gold-deep);outline-offset:-3px;background:var(--theme-sand-strong)}
-.cell.latest{background:#ecc1a9!important;box-shadow:inset 0 0 0 3px #b56a55;color:var(--theme-text)}.cell.solved-latest{background:linear-gradient(rgba(236,193,169,.20),rgba(236,193,169,.20)),var(--theme-cell)!important;box-shadow:inset 0 0 0 1.5px rgba(181,106,85,.5);color:var(--theme-text)}.cell.contradiction{background:#e7a69c!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:var(--theme-text)}
+.cell.latest{background:var(--theme-last-move)!important;box-shadow:inset 0 0 0 3px var(--theme-last-move-border);color:var(--theme-text)}.cell.solved-latest{background:color-mix(in srgb,var(--theme-last-move) 30%,var(--theme-cell))!important;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--theme-last-move-border) 50%,transparent);color:var(--theme-text)}.cell.contradiction{background:#e7a69c!important;box-shadow:inset 0 0 0 3px #ba322c!important;color:var(--theme-text)}
 .clue{background:transparent!important;border:1px solid var(--theme-divider);color:var(--theme-text);font-size:clamp(13px,1.5vw,21px);font-weight:800}
 .clue.ok{color:#16a34a!important}.clue.pending{color:#bb3b2b!important}
 .blank{background:transparent;border:1px solid transparent}

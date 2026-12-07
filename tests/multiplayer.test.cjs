@@ -126,9 +126,12 @@ test("both game modes share one satin gold theme without altering feedback color
  const styles=original.match(/<style>([\s\S]*?)<\/style>/)[1];
  const definitions=new Set([...styles.matchAll(/(--theme-[\w-]+)\s*:/g)].map(m=>m[1]));
  for(const [,token] of (styles+multiplayer).matchAll(/var\((--theme-[\w-]+)/g))assert.ok(definitions.has(token),token);
- assert.match(styles,/--theme-gold-top:#f5d58b/);
- assert.match(styles,/--theme-gold-bottom:#dfb04f/);
+ assert.match(styles,/--theme-gold-top:#f7d38b/);
+ assert.match(styles,/--theme-gold-bottom:#e0a443/);
  assert.match(multiplayer,/#mp-panel #mp-start:not\(:disabled\)[^{]*\{background:var\(--theme-primary\)/);
  assert.match(styles,/\.cell\.solution-mismatch\{background:#fff0a5!important/);
  assert.match(styles,/\.cell\.mp-wrong\{background:#ffe0dc!important/);
+ assert.match(styles,/\.cell\.given\{background:var\(--theme-given\)/);
+ assert.match(styles,/\.cell\.latest\{background:var\(--theme-last-move\)!important;box-shadow:inset 0 0 0 3px var\(--theme-last-move-border\)/);
+ assert.match(styles,/\.cell\.contradiction\{background:#e7a69c!important/);
 });
