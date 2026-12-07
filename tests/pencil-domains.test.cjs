@@ -136,6 +136,17 @@ test('short U press undoes once; held U and lost focus cancel', () => {
 
 test('Assist button labels the active level and opens a dialog', () => {
   assert.match(html, /id="domains" aria-haspopup="dialog">Assist: Light<\/button>/);
-  assert.match(script, /\$\("domains"\)\.textContent="Assist: "\+assistMode/);
+  assert.match(script, /\$\("domains"\)\.textContent="Assist: "\+assistLabel\(assistMode\)/);
   assert.match(script, /\$\("assist-dialog"\)\.showModal\(\)/);
+});
+
+test('singleplayer action order, shared switch and ternary assist statistics', () => {
+  const actions=html.match(/<div class="actions">([^\n]+)/)[1];
+  assert.deepEqual([...actions.matchAll(/<button id="([^"]+)"/g)].map(m=>m[1]),
+    ["undo","redo","pencil","show-solution","stats-toggle","domains"]);
+  assert.match(html, /id="assist-dead-ends" type="button" role="switch" aria-checked="true"/);
+  assert.match(html, /id="assist-dead-ends-value" aria-hidden="true">On/);
+  assert.match(script, /domainAssist:assistMode,/);
+  assert.match(script, /stats\.domainAssist=mode/);
+  assert.match(script, /stat-domains"\)\.textContent=assistLabel\(stats\.domainAssist\)/);
 });

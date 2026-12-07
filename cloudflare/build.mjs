@@ -21,8 +21,9 @@ const body = '<body><div class="wrap">';
 patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Singleplayer</a></nav>');
 patch("</style>", () => css + "\n</style>");
 patch('</dl></section><section id="help-popup"', '</dl><button id="mp-next-puzzle" class="primary" type="button" hidden>Next puzzle</button></section><section id="help-popup"');
-patch('<button id="show-solution">', '<div id="mp-browse" class="history-actions" hidden><button id="mp-previous-puzzle" type="button">Previous</button><button id="mp-browse-next" type="button">Next</button></div><button id="show-solution">');
-patch('<button id="stats-toggle"', '<div class="mp-hint-actions"><button id="mp-reveal" type="button" disabled>Reveal (0)</button><button id="mp-check" type="button" disabled>Check (0)</button></div><button id="stats-toggle"');
+// Group the first three controls and keep a fixed-size history slot for review/navigation.
+patch("<div class=\"pad\" id=\"pad\"></div><div class=\"actions\"><div class=\"history-actions\"><button id=\"undo\">Undo (<strong>u</strong>)</button><button id=\"redo\" disabled>Redo</button></div><button id=\"pencil\" aria-pressed=\"false\">Use Pencil (<strong>t</strong>)</button><button id=\"show-solution\">Show solution</button><button id=\"stats-toggle\" aria-controls=\"statistics\" aria-expanded=\"false\">Statistics</button><button id=\"domains\" aria-haspopup=\"dialog\">Assist: Light</button></div>",
+  "<div class=\"pad\" id=\"pad\"></div><div class=\"actions\"><div class=\"mp-main-actions\"><div class=\"mp-history-slot\"><div id=\"mp-history\" class=\"history-actions\"><button id=\"undo\">Undo (<strong>u</strong>)</button><button id=\"redo\" disabled>Redo</button></div><div id=\"mp-browse\" class=\"history-actions\" hidden><button id=\"mp-previous-puzzle\" type=\"button\">Previous</button><button id=\"mp-browse-next\" type=\"button\">Next</button></div><button id=\"show-solution\" hidden>Show solution</button></div><button id=\"pencil\" aria-pressed=\"false\">Use Pencil (<strong>t</strong>)</button></div><div class=\"mp-extra-actions\"><div class=\"mp-hint-actions\"><button id=\"mp-reveal\" type=\"button\" disabled>Reveal (0)</button><button id=\"mp-check\" type=\"button\" disabled>Check (0)</button></div><button id=\"stats-toggle\" aria-controls=\"statistics\" aria-expanded=\"false\">Statistics</button></div><button id=\"domains\" aria-haspopup=\"dialog\">Assist: Light</button></div>");
 patch('<main class="panel game-panel">', '<main class="panel game-panel" id="mp-game" hidden>');
 patch('<aside class="panel controls">', '<aside class="panel controls" id="mp-original" hidden inert>');
 patch("</aside></div><footer>", () => "</aside>" + lobby + "</div><footer>");
@@ -36,11 +37,11 @@ patch(/function elapsedCentiseconds\(\)\s*\{[^}]*\}/g,
   "function elapsedCentiseconds(){return mpElapsed();}");
 patch("if(solved)freezeStatistics();", "if(solved)mpSubmit();");
 patch('if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}', 'if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");mpSubmit();}');
-patch('<dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">No</dd>',
+patch('<dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd>',
   '<dt>Reveals used</dt><dd id="stat-reveals">0</dd><dt>Checks used</dt><dd id="stat-checks">0</dd>');
 patch('$("stat-solution").textContent=stats.solutionPeeked?"Yes":"No";',
   '$("stat-reveals").textContent=mpHintUses("reveal");');
-patch('$("stat-domains").textContent=stats.domainAssist?"Yes":"No";',
+patch('$("stat-domains").textContent=assistLabel(stats.domainAssist);',
   '$("stat-checks").textContent=mpHintUses("check");');
 
 // Both documents use the same assist, input, history, and feedback engine.

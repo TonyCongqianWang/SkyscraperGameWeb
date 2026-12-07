@@ -93,53 +93,6 @@
 .mp-mode-options input:focus-visible+span { outline:2px solid #805115; outline-offset:2px }
 .mp-mode:disabled .mp-mode-options { opacity:.76 }
 
-.mp-assist {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:10px;
-  padding:6px 0;
-  border-top:1px solid #e9dfcf;
-  font-size:13px;
-  font-weight:650;
-}
-#mp-panel [role=switch] {
-  display:inline-flex;
-  align-items:center;
-  justify-content:flex-end;
-  gap:8px;
-  min-height:38px;
-  padding:2px 0 2px 8px;
-  border:0;
-  background:transparent;
-  color:inherit;
-  font:inherit;
-  cursor:pointer;
-}
-#mp-panel [role=switch]:disabled { cursor:default; color:#665f56 }
-#mp-panel [role=switch]:disabled .mp-switch-track { background:#e5e0d9; border-color:#a29a8d }
-#mp-panel [role=switch][aria-checked=true]:disabled .mp-switch-track { background:#a29a8d; border-color:#80786c }
-.mp-switch-track {
-  display:flex;
-  align-items:center;
-  width:40px;
-  height:24px;
-  padding:2px;
-  border:1px solid #bb995c;
-  border-radius:999px;
-  background:#e9dfcf;
-}
-.mp-switch-track::before {
-  content:"";
-  width:18px;
-  height:18px;
-  border:1px solid #bb995c;
-  border-radius:50%;
-  background:#fffdfa;
-}
-#mp-panel [role=switch][aria-checked=true] .mp-switch-track { justify-content:flex-end; background:#99651e; border-color:#805115 }
-#mp-panel [role=switch][aria-checked=true] .mp-switch-track::before { border-color:#fffdfa }
-
 .mp-table-frame { border:1px solid #d8c8ae; border-radius:10px; overflow:hidden }
 .mp-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
 .mp-table th, .mp-table td { padding:8px 10px; text-align:left; overflow-wrap:anywhere }
@@ -168,9 +121,24 @@
   .mp-table th, .mp-table td { padding:7px 8px }
 }
 
-/* History controls stay together on both desktop and mobile. */
-#mp-game .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
-#mp-game .mp-hint-actions{display:flex;gap:6px;justify-content:center}
+/* The history, solution and browse controls share a reserved grid area.
+   Inactive alternatives are invisible (and unfocusable), not removed from
+   layout, so swapping them never moves Pencil, hints or Statistics. */
+#mp-game .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+#mp-game :is(.mp-main-actions,.mp-extra-actions,.mp-hint-actions){display:flex;flex-wrap:nowrap;align-items:center;gap:6px;justify-content:center}
+#mp-game .mp-history-slot{display:grid;grid-template-columns:max-content;align-items:stretch}
+#mp-game .actions .mp-history-slot > *{grid-area:1/1;min-width:0}
+#mp-game .actions .mp-history-slot > .history-actions{display:flex!important;justify-content:center}
+#mp-game .actions .mp-history-slot > #show-solution{display:block!important;width:100%;min-width:max-content}
+#mp-game .actions .mp-history-slot > [hidden]{visibility:hidden;pointer-events:none}
+@media(max-width:900px){
+  #mp-game .actions{flex-direction:column;flex-wrap:nowrap}
+  #mp-game .mp-main-actions,#mp-game .mp-extra-actions{max-width:100%}
+}
+@media(max-width:390px){
+  #mp-game .actions button{padding-inline:6px}
+  #mp-game :is(.mp-main-actions,.mp-extra-actions,.mp-hint-actions,.history-actions){gap:4px}
+}
 #mp-game .actions .mp-hint-actions button:disabled {
   opacity:1;background:#e8e2d7;border-color:#c8c0b3;color:#777;cursor:not-allowed;
 }
@@ -183,4 +151,4 @@
 
 .mp-grants{display:grid;gap:4px;font-size:12px;font-weight:600}.mp-grants>div{display:flex;gap:6px}.mp-grants button{flex:1;padding:6px;border:1px solid #bb995c;border-radius:8px;background:#f0dfb9;cursor:pointer;font:inherit}.mp-grants button:disabled{opacity:.5;cursor:default}
 
-#mp-browse[hidden],#mp-next-puzzle[hidden]{display:none!important}#mp-next-puzzle{margin-top:12px}
+#mp-next-puzzle[hidden]{display:none!important}#mp-next-puzzle{margin-top:12px}

@@ -33,6 +33,8 @@ test("Cloudflare build leaves original intact and generates syntactically valid 
  assert.equal(fs.readFileSync(path.join(root,"index.html"),"utf8"),original);
  const html=fs.readFileSync(path.join(root,"cloudflare/dist/multiplayer.html"),"utf8");
  assert.ok(html.includes('id="mp-ranking"'));
+ assert.match(html, /class="mp-main-actions"><div class="mp-history-slot"><div id="mp-history"[^\n]*id="pencil"[^\n]*class="mp-extra-actions"/);
+ assert.ok(html.includes('.mp-history-slot > [hidden]{visibility:hidden;pointer-events:none}'));
  assert.ok(html.includes("mpStartup();"));
  for(const kind of ["reveals","checks"]){
   assert.ok(html.includes('id="mp-'+kind+'-range" type="range" min="0" max="15" step="1" value="0"'));

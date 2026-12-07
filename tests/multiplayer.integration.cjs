@@ -369,6 +369,24 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await bob.locator(".mp-sidebar").evaluate(element => getComputedStyle(element).overflowY), "visible");
 
     const squares = page => page.locator("#board .cell");
+    const actionLayout = page => page.evaluate(() => {
+      const rect = id => {
+        const {x,y,width,height}=document.querySelector(id).getBoundingClientRect();
+        return {x,y,width,height};
+      };
+      return {main:rect(".mp-main-actions"),extra:rect(".mp-extra-actions"),slot:rect(".mp-history-slot"),
+        undo:rect("#undo"),redo:rect("#redo"),pencil:rect("#pencil"),
+        hints:rect(".mp-hint-actions"),statistics:rect("#stats-toggle")};
+    });
+    const checkMobileRows = async (page,hasPencil) => {
+      const r=await actionLayout(page);
+      assert.equal(r.undo.y,r.redo.y);
+      if(hasPencil)assert.equal(r.undo.y,r.pencil.y);
+      assert.ok(r.extra.y>=r.main.y+r.main.height);
+      assert.ok(r.hints.y>=r.extra.y);
+      assert.ok(r.statistics.y>=r.extra.y);
+    };
+    await checkMobileRows(bob,true);
     // A partial sightline stays playable. A completed sightline is compared directly.
     const visibility = await alice.evaluate(() => {
       const currentGrid = grid, currentClues = clues, currentDiagnostics = diagnostics;
@@ -495,6 +513,22 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await bob.locator("#stats-close").click();
 
     await alice.locator("#mp-end").click();
+    await alice.locator("#mp-review").waitFor();
+    await bob.waitForFunction(()=>mpState.phase==="finished");
+    const beforeReview=await actionLayout(bob);
+    await alice.locator("#mp-review").click();
+    await bob.locator("#show-solution").waitFor();
+    const afterReview=await actionLayout(bob);
+    for(const key of ["main","extra","slot","pencil","hints","statistics"])
+      assert.deepEqual(afterReview[key],beforeReview[key],"stable review layout: "+key);
+    assert.equal(await bob.locator("#undo").isVisible(),false);
+    await bob.locator("#show-solution").click();
+    assert.equal(await squares(bob).nth(0).evaluate(cell=>cell.classList.contains("solution-mismatch")),true);
+    await bob.locator("#show-solution").click();
+    assert.equal(await squares(bob).nth(0).evaluate(cell=>cell.classList.contains("mp-wrong")),true);
+    const afterHide=await actionLayout(bob);
+    for(const key of ["main","extra","slot","pencil","hints","statistics"])
+      assert.deepEqual(afterHide[key],beforeReview[key],"stable hide layout: "+key);
     await alice.locator("#mp-next").click();
     await alice.getByRole("radio", {name: "Light"}).check();
     await bob.getByRole("radio", {name: "Light", checked: true}).waitFor();
@@ -567,6 +601,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await alice.locator("#mp-start").click();
       await bob.locator("#mp-game").waitFor();
       assert.equal(await bob.locator("#pencil").isVisible(), mode === "Light");
+      await checkMobileRows(bob,mode==="Light");
       assert.equal(await bob.locator(".domain-digit").first().innerText(), mode === "Light" ? "" : "1");
       await squares(bob).nth(0).dblclick();
       await bob.locator("#picker-pad button").getByText("4", {exact: true}).tap();

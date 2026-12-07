@@ -73,7 +73,7 @@ function mpRenderReview(){
  const available=mpCanReviewSolution();
  $("show-solution").hidden=!available;
  const browsing=!!mpResult()&&(mpState?.round?.completedPuzzles?.length??0)>1;
- document.querySelector(".history-actions").hidden=available||browsing;
+ $("mp-history").hidden=available||browsing;
  $("mp-browse").hidden=!browsing;
  $("mp-previous-puzzle").disabled=!browsing||mpPuzzleIndex===0||!$("statistics").hidden;
  $("mp-browse-next").disabled=!browsing||mpPuzzleIndex===mpState.round.puzzleCount-1||!$("statistics").hidden;
@@ -193,7 +193,7 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
  checked=new Set();selected=-1;lastMove=-1;assistMode=mpModeFor(s.settings);deadEndDetection=mpDetectDeadEnds(s.settings);pencilMode=false;
  mpHintPending=false;mpHintSeen=0;wrongAssignments=new Map();
  autoDomains=assistMode==="full";
- isInfeasible=evaluateState();stats=freshStatistics();stats.domainAssist=assistMode!=="off";
+ isInfeasible=evaluateState();stats=freshStatistics();
  mpRoundId=s.round.id;mpPending=false;mpRejected=false;
  $("statistics").hidden=true;$("stats-toggle").setAttribute("aria-expanded","false");
  $("source-note").textContent=(s.round.puzzleCount>1?"Puzzle "+(index+1)+" / "+s.round.puzzleCount+" · ":"")+n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Assist: "+assistMode;
