@@ -161,6 +161,16 @@
 .mp-mode-options{width:clamp(114px,47%,156px);flex-shrink:0}
 .mp-mode-options span{min-height:30px;padding:6px 2px;font-size:12px}
 #mp-panel .mp-assist{border-top:0;padding:0;min-height:44px}
+/* Keep the two assist rows visually grouped; give the round action and
+   player roster a clearer separation from the settings above. */
+#mp-panel .mp-mode + .mp-assist{margin-top:-8px}
+#mp-panel #mp-start{margin-top:12px}
+#mp-panel .mp-roster{border-top:2px solid #c9ac7d;padding-top:16px;margin-top:8px}
+@media(min-width:621px){
+  #mp-game[hidden] ~ .mp-sidebar #mp-panel .mp-roster{
+    border-top:0;border-left:2px solid #c9ac7d;padding-top:0;padding-left:16px;margin-top:0;margin-left:4px;
+  }
+}
 #mp-ranking-table.expandable{cursor:pointer}
 #mp-ranking-table.expandable:focus-visible{outline:2px solid #805115;outline-offset:3px}
 .mp-details-link{display:block;margin:8px 0 0 auto;border:0;background:none;color:#805115;text-decoration:underline;cursor:pointer;font:inherit;font-size:12px}
