@@ -169,7 +169,7 @@ function mpSubmit(){
 }
 function mpSave(){
  if(!mpRoundId||!grid.length||showingSolution())return;
- mpPut(mpBoardKey(),JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),redo:redoHistory.filter(h=>h.move.type!=="solution").map(h=>({state:{grid:h.state.grid,invalid:[...h.state.invalidCandidates].map(([i,v])=>[i,[...v]])},move:h.move,lastMove:h.lastMove,checked:[...h.checked]})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...wrongAssignments]}));
+ mpPut(mpBoardKey(),JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),redo:redoHistory.map(h=>({state:{grid:h.state.grid,invalid:[...h.state.invalidCandidates].map(([i,v])=>[i,[...v]])},move:h.move,lastMove:h.lastMove,checked:[...h.checked]})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...wrongAssignments]}));
 }
 function mpRestore(){
  try{
@@ -189,7 +189,7 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
  mpPuzzleIndex=index;mpAdvancePending=false;mpLastBoardSent=null;clearCooldown();
  ++requestId;confirmLoad();pendingPuzzleId=null;solution=[];solutionKnown=false;
  n=p.size;clues=p.clues.slice();initial=Array.from({length:n},(_,r)=>p.givens.slice(r*n,(r+1)*n));
- grid=initial.map(row=>row.slice());history=[];redoHistory=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
+ grid=initial.map(row=>row.slice());solutionView=null;history=[];redoHistory=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
  checked=new Set();selected=-1;lastMove=-1;assistMode=mpModeFor(s.settings);deadEndDetection=mpDetectDeadEnds(s.settings);pencilMode=false;
  mpHintPending=false;mpHintSeen=0;wrongAssignments=new Map();
  autoDomains=assistMode==="full";

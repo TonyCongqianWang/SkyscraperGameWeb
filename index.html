@@ -287,7 +287,9 @@ let assistMode="light",deadEndDetection=true,mpCooldown=null,mpCooldownTimer,wro
 const MP_COOLDOWN_MS=1000;
 function gameCanPlay(){return true;}
 function canShowSolution(){return solutionKnown;}
-function showingSolution(){return moves[moves.length-1]?.type==="solution";}
+// Solution viewing is independent of assignment undo/redo history.
+let solutionView=null;
+function showingSolution(){return solutionView!==null;}
 function emptyPlayerGrid(){return grid.every((row,r)=>row.every((value,c)=>!value||!!initial[r][c]));}
 function assistLabel(mode){return mode[0].toUpperCase()+mode.slice(1);}
 function freshStatistics(){return {startedAt:performance.now(),elapsedCs:0,undos:0,deadEnds:0,solutionPeeked:false,domainAssist:assistMode,frozen:false}}
@@ -312,7 +314,8 @@ function capturePuzzle(){
  return {n,grid:grid.map(row=>row.slice()),initial:initial.map(row=>row.slice()),
  solution:solution.map(row=>row.slice()),clues:clues.slice(),selected,
  history:history.map(state=>({grid:state.grid.map(row=>row.slice()),invalidCandidates:cloneInvalidCandidates(state.invalidCandidates)})),
- moves:moves.map(move=>({...move,checked:move.checked?new Set(move.checked):undefined})),
+ moves:moves.map(move=>({...move})),
+ solutionView:structuredClone(solutionView),
  lastMove,checked:new Set(checked),autoDomains,pencilMode,assistMode,deadEndDetection,redoHistory:structuredClone(redoHistory),wrongAssignments:new Map(wrongAssignments),manualCandidates:cloneManualCandidates(manualCandidates),invalidCandidates:cloneInvalidCandidates(invalidCandidates),
  isInfeasible,diagnostics:{...diagnostics,empty:[...diagnostics.empty],clues:[...diagnostics.clues],missing:[...diagnostics.missing]},
  stats:{...stats,elapsedCs:elapsedCentiseconds()},statsVisible:!$("statistics").hidden,
@@ -343,7 +346,7 @@ function undoLoad(){
  const state=loadBackup;confirmLoad();
  ++requestId; // An older async fetch must not overwrite the restored board.
  n=state.n;grid=state.grid;initial=state.initial;solution=state.solution;clues=state.clues;
- selected=state.selected;history=state.history;moves=state.moves;lastMove=state.lastMove;
+ selected=state.selected;history=state.history;moves=state.moves;lastMove=state.lastMove;solutionView=state.solutionView;
  checked=state.checked;autoDomains=state.autoDomains;pencilMode=state.pencilMode;assistMode=state.assistMode;deadEndDetection=state.deadEndDetection;redoHistory=state.redoHistory;wrongAssignments=state.wrongAssignments;clearCooldown();manualCandidates=state.manualCandidates;invalidCandidates=state.invalidCandidates;
  isInfeasible=state.isInfeasible;diagnostics=state.diagnostics;solutionKnown=state.solutionKnown;
  stats={...state.stats,startedAt:performance.now()-state.stats.elapsedCs*10};
@@ -391,7 +394,7 @@ function retryCurated(){
  return start(10000);
 }
 function showLocalControls(show){$("local-controls").hidden=!show;$("new").hidden=!metadata&&show;$("retry").hidden=!!metadata&&!pendingPuzzleId;}
-function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render();if(isSolved())freezeStatistics();}
+function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render();if(isSolved())freezeStatistics();}
 function startLocal(preserveUrl=false){n=Number($("size").value);solution=latin(n);solutionKnown=true;const p=Number($("clue").value)/100,f=Number($("filled").value)/100;clues=computeClues(solution).map(v=>Math.random()<p?v:0);initial=solution.map(row=>row.map(v=>Math.random()<f?v:0));resetBoard();setPuzzleIdentity(null,{preserveUrl});$("source-note").textContent="Locally generated "+n+"×"+n+" puzzle · Uniqueness not guaranteed.";}
 function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues.length!==4*size||!Array.isArray(puzzle.givens)||puzzle.givens.length!==size*size||!Array.isArray(puzzle.canonical_solution)||puzzle.canonical_solution.length!==size*size)throw Error("Invalid puzzle dimensions");
  const valid=(values)=>values.every(v=>Number.isInteger(v)&&v>=0&&v<=size);
@@ -658,7 +661,7 @@ function isWrongAssignment(index){
  wrongAssignments.delete(index);return false;
 }
 function solutionMismatch(index){
- const previous=history[history.length-1]?.grid;
+ const previous=solutionView?.state.grid;
  const r=Math.floor(index/n),c=index%n,value=previous?.[r]?.[c];
  return showingSolution()&&!!value&&value!==solution[r]?.[c];
 }
@@ -702,17 +705,25 @@ function setCell(value){
 function showSolution(){
  if(!$("statistics").hidden)return;
  confirmLoad();
- if(showingSolution()){undoMove();return;}
+ if(showingSolution()){hideSolution();return;}
  if(!canShowSolution()||mpCooldown)return;
  if(isSolved())return setStatus("Puzzle already solved.");
  if(!solutionKnown||solution.length!==n||!solution.every(row=>Array.isArray(row)&&row.length===n))return setStatus("Solution is unavailable for this imported puzzle.");
  if(grid.every((row,r)=>row.every((value,c)=>value===solution[r][c])))return setStatus("Puzzle already solved.");
  if(!stats.frozen)stats.solutionPeeked=true;
- recordMove({type:"solution",checked:new Set(checked),priorLastMove:lastMove});
+ solutionView={state:snapshotState(),checked:new Set(checked),lastMove,selected,isInfeasible,diagnostics:structuredClone(diagnostics)};
  grid=solution.map(row=>row.slice());
  lastMove=-1;selected=-1;checked.clear();
  invalidCandidates=new Map();isInfeasible=false;diagnostics={empty:[],clues:[],missing:[]};
  closePicker();render();setStatus("Solution shown. Undo restores your previous board.");
+}
+function hideSolution(){
+ if(!showingSolution())return;
+ const view=solutionView;solutionView=null;
+ restoreState(view.state);checked=view.checked;lastMove=view.lastMove;selected=view.selected;
+ isInfeasible=view.isInfeasible;diagnostics=view.diagnostics;
+ markSolutionMismatches();closePicker();render();
+ setStatus(isInfeasible?"Solution hidden. Contradiction remains; undo to continue.":"Solution hidden. Incorrect assignments are marked red.");
 }
 function checkOne(i){if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
 function render(){
@@ -744,7 +755,7 @@ function render(){
  }
  blank();for(let c=0;c<n;c++)clue(n+c);blank();
  $("show-solution").disabled=!solutionKnown;
- $("show-solution").textContent=moves[moves.length-1]?.type==="solution"?"Hide solution":"Show solution";
+ $("show-solution").textContent=showingSolution()?"Hide solution":"Show solution";
  const pad=$("pad");pad.replaceChildren();
  for(let v=1;v<=n;v++){
   const e=document.createElement("button"),r=Math.floor(selected/n),c=selected%n;
@@ -770,23 +781,24 @@ function load(){try{const raw=$("puzzle").value.trim();if(/^v1:/.test(raw)){load
   for(let k=0;k<size;k++)if((k!==c&&candidate[r][k]===candidate[r][c])||(k!==r&&candidate[k][c]===candidate[r][c]))throw Error("Duplicate initial values.");
  }
  const previous=capturePuzzle();confirmLoad();
- n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
+ n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
 $("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)undoMove();};$("redo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)redoMove();};$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
 function undoMove(){
- confirmLoad();if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");
+ confirmLoad();
+ if(showingSolution()){hideSolution();return;}
+ if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");
  const invalid=isInfeasible,move=moves.pop();
  redoHistory.push({state:snapshotState(),move,lastMove,checked:new Set(checked)});
  restoreState(history.pop());
- if(!stats.frozen&&move?.type!=="solution")stats.undos++;
- lastMove=move?.type==="solution"?move.priorLastMove:(moves.length?moves[moves.length-1].index:-1);
- if(move?.type==="solution"){checked=move.checked;markSolutionMismatches();}
- if(invalid&&move&&move.type!=="solution"&&move.type!=="reveal"&&assistMode!=="off"){
+ if(!stats.frozen)stats.undos++;
+ lastMove=moves.length?moves[moves.length-1].index:-1;
+ if(invalid&&move&&move.type!=="reveal"&&assistMode!=="off"){
   if(!invalidCandidates.has(move.index))invalidCandidates.set(move.index,new Set());
   invalidCandidates.get(move.index).add(move.value);
  }
- isInfeasible=evaluateState();if(move?.type!=="solution")checked.clear();closePicker();render();
+ isInfeasible=evaluateState();checked.clear();closePicker();render();
  if(isInfeasible)setStatus("Contradiction remains after undo: "+diagnosticMessage()+". Undo again to continue.");
- else setStatus(move?.type==="solution"?"Solution hidden. Incorrect assignments are marked red.":invalid?(assistMode==="off"?"Invalid move undone.":"Invalid move undone. That height is now ruled out for this cell."):"Move undone.");
+ else setStatus(invalid?(assistMode==="off"?"Invalid move undone.":"Invalid move undone. That height is now ruled out for this cell."):"Move undone.");
 }
 function redoMove(){
  if(!redoHistory.length||showingSolution())return;
@@ -794,7 +806,6 @@ function redoMove(){
  moves.push(entry.move);lastMove=entry.lastMove;checked=entry.checked;
  isInfeasible=evaluateState();closePicker();render();
  if(isInfeasible)return undoRequired();
- if(entry.move.type==="solution")return setStatus("Solution shown. Undo restores your previous board.");
  if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}
  else setStatus("Move redone.");
 }

@@ -35,3 +35,43 @@ test('backtracking restores exclusions at each parent depth without sharing Sets
   assert.equal(e.has(1,2),false, 'grandparent domain restored');
   assert.equal(e.grid()[0][0],0, 'grandparent grid restored');
 });
+
+test("solution viewing preserves assignment history, redo, selection and undo count", () => {
+  const script=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+  const extract=(name,next)=>script.slice(script.indexOf(name),script.indexOf(next,script.indexOf(name)+name.length));
+  const sources=[
+    extract('function cloneInvalidCandidates','function puzzleText'),
+    extract('let solutionView=null;','function emptyPlayerGrid'),
+    extract('function isWrongAssignment','function setCell'),
+    extract('function showSolution()','function checkOne'),
+    extract('function undoMove()','function closePicker')
+  ].join('\n');
+  const context=vm.createContext({structuredClone});
+  vm.runInContext(`
+    let n=2,grid=[[0,0],[0,0]],solution=[[1,2],[2,1]],solutionKnown=true,history=[],redoHistory=[],moves=[],
+      invalidCandidates=new Map(),wrongAssignments=new Map(),checked=new Set([1]),lastMove=-1,selected=0,
+      isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]},assistMode="off",
+      stats={frozen:false,undos:0,solutionPeeked:false},mpCooldown=null;
+    const $=()=>({hidden:true}),confirmLoad=()=>{},canShowSolution=()=>true,isSolved=()=>false,
+      closePicker=()=>{},render=()=>{},setStatus=()=>{},evaluateState=()=>false,diagnosticMessage=()=>"",
+      undoRequired=()=>{},freezeStatistics=()=>{};
+    ${sources}
+    globalThis.api={
+      put(index,value){recordMove({index,value});grid[Math.floor(index/n)][index%n]=value;lastMove=index;selected=index;},
+      undo:undoMove,redo:redoMove,show:showSolution,showing:showingSolution,
+      read:()=>JSON.stringify({grid,history:history.length,redo:redoHistory.length,moves,lastMove,selected,undos:stats.undos,peeked:stats.solutionPeeked}),
+      wrong:index=>wrongAssignments.get(index),yellow:solutionMismatch
+    };
+  `,context);
+  const a=context.api,read=()=>JSON.parse(a.read());
+  a.put(0,2);a.put(1,1);a.undo();
+  const prior=read();
+  assert.equal(prior.undos,1);assert.equal(prior.redo,1);
+  a.show();assert.equal(a.showing(),true);assert.equal(a.yellow(0),true);assert.equal(a.yellow(1),false);
+  assert.equal(read().history,prior.history);assert.equal(read().redo,prior.redo);
+  a.undo();assert.equal(a.showing(),false);assert.deepEqual(read(),{...prior,peeked:true});assert.equal(a.wrong(0),2);
+  a.show();a.show();assert.deepEqual(read(),{...prior,peeked:true});
+  a.redo();assert.deepEqual(read().grid,[[2,1],[0,0]]);assert.equal(read().undos,1);
+  a.undo();a.undo();assert.deepEqual(read().grid,[[0,0],[0,0]]);assert.equal(read().undos,3);
+  a.show();a.undo();assert.equal(read().undos,3);assert.equal(read().redo,2);
+});
