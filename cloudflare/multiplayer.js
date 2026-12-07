@@ -36,8 +36,8 @@ function mpSetupNickname(){
 
 // Keep room credentials across reloads/browser restarts; preserve existing
 // session-storage credentials during migration. Board snapshots stay local.
-const mpGet=k=>{try{return localStorage.getItem(k)??sessionStorage.getItem(k);}catch{try{return sessionStorage.getItem(k);}catch{return null;}}};
-const mpPut=(k,v)=>{try{localStorage.setItem(k,v);}catch{try{sessionStorage.setItem(k,v);}catch{}}};
+const mpGet=k=>{try{const session=sessionStorage.getItem(k);if(session!==null)return session;}catch{}try{return localStorage.getItem(k);}catch{return null;}};
+const mpPut=(k,v)=>{try{sessionStorage.setItem(k,v);}catch{}try{localStorage.setItem(k,v);}catch{}};
 const mpNow=()=>performance.now()+mpOffset;
 const mpKey=()=> "skyscraper.room."+mpRoom;
 function mpStatus(text){
@@ -65,7 +65,9 @@ function mpAdvance(){
  mpRenderReview();
 }
 function mpSyncBoard(){
- if(!mpConnected||!mpCanPlay()||showingSolution()||!grid.length)return;
+ if(!mpCanPlay()||showingSolution()||!grid.length)return;
+ mpSave();
+ if(!mpConnected)return;
  const flat=grid.flat(),key=flat.join(",");
  if(key===mpLastBoardSent)return;
  if(mpSend({type:"progress",roundId:mpRoundId,puzzleIndex:mpPuzzleIndex,grid:flat}))mpLastBoardSent=key;
@@ -76,7 +78,8 @@ function mpBrowse(index){
  mpSave();
  mpApply(mpState,index,entry);
  stats.frozen=true;stats.elapsedCs=Math.floor(entry.elapsedMs/10);
- render();setStatus("Solved puzzle "+(index+1)+" of "+mpState.round.puzzleCount+".");
+ $("mp-finish-place").textContent=mpFinishMessage();$("mp-finish-place").hidden=false;
+ render();setStatus(mpFinishMessage()+" · Puzzle "+(index+1)+" of "+mpState.round.puzzleCount+".");
 }
 function mpBoardKey(){return mpKey()+".board."+mpRoundId+"."+mpPuzzleIndex;}
 function mpCanReviewSolution(){return mpState?.phase==="finished"&&mpState.round?.id===mpRoundId&&!!mpState.round.reviewSolution&&!mpResult()&&solutionKnown;}
@@ -193,7 +196,9 @@ function mpRestore(){
   lastMove=b.lastMove;selected=b.selected;stats.undos=b.undos;stats.deadEnds=b.deadEnds;
   pencilMode=!autoDomains&&!!b.pencilMode;isInfeasible=evaluateState();
   mpHintSeen=Number.isInteger(b.hintSeen)?b.hintSeen:0;wrongAssignments=new Map(b.wrong||[]);
+  return true;
  }catch{}
+ return false;
 }
 function mpApply(s,index=s.round.puzzleIndex,entry=null){
  const p=entry?.puzzle??s.round.puzzle;
@@ -210,12 +215,11 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
  $("statistics").hidden=true;$("stats-toggle").setAttribute("aria-expanded","false");
  $("source-note").textContent=(s.round.puzzleCount>1?"Puzzle "+(index+1)+" / "+s.round.puzzleCount+" · ":"")+n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Assist: "+assistMode;
  closePicker();toggleHelp(false);
- const saved=mpGet(mpBoardKey())||(index===0?mpGet(mpKey()+".board"):null);
- mpRestore();
+ const restored=mpRestore();
  // A finished board is authoritative. When local storage is unavailable or
  // stale, resume the server's latest acknowledged assignments.
  const authoritative=entry?.board??(s.round.puzzleFinished?s.round.myBoard:null);
- const serverBoard=authoritative??(!saved?s.round.myBoard:null);
+ const serverBoard=authoritative??(!restored?s.round.myBoard:null);
  if(serverBoard&&!grid.flat().every((value,i)=>value===serverBoard[i])){
   grid=Array.from({length:n},(_,r)=>serverBoard.slice(r*n,(r+1)*n));
   history=[];redoHistory=[];moves=[];invalidCandidates=new Map();lastMove=-1;
@@ -372,7 +376,7 @@ function mpRenderRoom(){
  $("mp-ranking-table").classList.toggle("expandable",s.phase==="finished");
  $("mp-ranking-expand").hidden=s.phase!=="finished";
  mpRenderDetails();
- mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":s.phase==="finished"?"Round finished.":mpResult()?mpFinishMessage(s):"Round running.");
+ mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":mpResult()?mpFinishMessage(s):s.phase==="finished"?"Round finished.":"Round running.");
 }
 function mpOnState(s){
  const old=mpState,wasPlayable=mpCanPlay();
@@ -410,6 +414,8 @@ function mpOnState(s){
   else{mpRenderHints();mpRenderReview();}
  }
  if(mpCanPlay())mpSyncBoard();
+ // Keep placement visible when returning to any completed puzzle.
+ if(result){$("mp-finish-place").textContent=mpFinishMessage(s);$("mp-finish-place").hidden=false;}
  mpRenderRoom();
 }
 function mpOpen(create=false){

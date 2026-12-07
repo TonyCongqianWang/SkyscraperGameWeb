@@ -96,3 +96,25 @@ test("host grant updates all player balances without changing lobby allowance",a
  assert.equal(roomView(room,"a",new Set(),0).round.reviewSolution,undefined);
  assert.deepEqual(roomView(room,"b",new Set(),0).round.reviewSolution,[...round.puzzle.solution].map(Number));
 });
+
+test("incomplete scores penalize wrong assignments and detailed results retain per-puzzle hint usage",async()=>{
+ const {correctAssignments,rankedProgress,roundDetails,roomView}=await import("../cloudflare/validation.mjs");
+ const puzzle={size:4,solution:"1234234134124123",givens:"1000000000000000",clues:"0000000000000000"};
+ const board=[1,2,1,1,...Array(12).fill(0)];
+ assert.equal(correctAssignments(board,puzzle),-1);
+ assert.equal(correctAssignments([1,2,0,0,...Array(12).fill(0)],puzzle),1);
+ const round={id:"round",puzzles:[puzzle,puzzle],startAt:100,endedAt:1000,participants:["a","b","c"],results:[{playerId:"a",name:"A",elapsedMs:500,finishedAt:600}],hints:{b:{reveal:0,check:1,last:null}},progress:{
+ a:{index:1,startedAt:400,completed:[{elapsedMs:200},{elapsedMs:200}]},
+ b:{index:0,startedAt:100,completed:[],board,hintUses:{0:{reveal:1,check:1}}},
+ c:{index:0,startedAt:100,completed:[],board:[1,2,0,0,...Array(12).fill(0)]}
+ }};
+ const room={host:"a",settings:{reveals:1,checks:2},phase:"finished",players:[{id:"a",name:"A"},{id:"b",name:"B"},{id:"c",name:"C"}],round};
+ assert.deepEqual(rankedProgress(room).map(r=>r.playerId),["a","c","b"]);
+ const b=roundDetails(room).find(r=>r.playerId==="b");
+ assert.equal(b.correct,-1);assert.equal(b.checks,1);assert.equal(b.reveals,1);
+ assert.deepEqual(b.puzzles,[{elapsedMs:900,completed:false,checks:1,reveals:1},{elapsedMs:null,completed:false,checks:0,reveals:0}]);
+ assert.equal(roomView(room,"a",new Set(),1000).round.completedPuzzles.length,2);
+ room.phase="running";
+ assert.equal(roomView(room,"b",new Set(),500).round.details,undefined);
+ assert.ok(rankedProgress(room).every(r=>r.correct===undefined));
+});

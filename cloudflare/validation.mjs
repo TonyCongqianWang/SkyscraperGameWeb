@@ -46,7 +46,7 @@ export function roundDetails(room) {
   const end=Math.min(round.endedAt??started,progress.leftAt??Infinity);
   const puzzles=Array.from({length:count},(_,index)=>{
    const completed=progress.completed[index],usage=progress.hintUses?.[index]??{};
-   const elapsedMs=completed?.elapsedMs??(index===progress.index&&started!=null?Math.max(0,end-started):null);
+   const elapsedMs=completed?.elapsedMs??(index===progress.index&&started!=null&&end>=started?Math.max(0,end-started):null);
    return {elapsedMs,completed:!!completed,checks:usage.check??0,reveals:usage.reveal??0};
   });
   return {...entry,puzzles,checks:Math.max(0,(room.settings.checks??0)+(round.grants?.check??0)-hints.check),
