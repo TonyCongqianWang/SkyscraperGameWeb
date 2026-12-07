@@ -404,6 +404,13 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     });
     assert.deepEqual(visibility, {partial: false, complete: true, reason: "visibility clue mismatch"});
 
+    // Rapid consecutive clicks on different squares must only select the second.
+    const firstCell=await squares(bob).nth(0).boundingBox(),secondCell=await squares(bob).nth(1).boundingBox();
+    await bob.mouse.click(firstCell.x+firstCell.width/2,firstCell.y+firstCell.height/2);
+    await bob.mouse.click(secondCell.x+secondCell.width/2,secondCell.y+secondCell.height/2);
+    assert.equal(await bob.locator("#picker").isVisible(),false);
+    assert.equal(await bob.evaluate(()=>selected),1);
+    // A real double-click still opens the picker after a board rerender.
     await squares(bob).nth(0).dblclick();
     const wrongHeight = bob.locator("#picker-pad button").getByText("3", {exact: true});
     assert.equal(await wrongHeight.isEnabled(), true);

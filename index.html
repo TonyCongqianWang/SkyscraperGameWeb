@@ -726,6 +726,17 @@ function hideSolution(){
  setStatus(isInfeasible?"Solution hidden. Contradiction remains; undo to continue.":"Solution hidden. Incorrect assignments are marked red.");
 }
 function checkOne(i){if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
+// The board is rebuilt on selection, so track clicks by logical cell index,
+// not by the transient DOM element or the browser's global click count.
+const CELL_DOUBLE_CLICK_MS=500;
+let previousCellClick=null;
+function resetCellClick(){previousCellClick=null;}
+function isCellDoubleClick(index,now,pointerClick){
+ if(!pointerClick){resetCellClick();return false;}
+ const double=previousCellClick?.index===index&&now>=previousCellClick.at&&now-previousCellClick.at<=CELL_DOUBLE_CLICK_MS;
+ previousCellClick=double?null:{index,at:now};
+ return double;
+}
 function render(){
  const solved=isSolved(),b=$("board");
  b.style.setProperty("--n",n);b.style.setProperty("--count",n+2);b.replaceChildren();$("heading").textContent="Skyscrapers";
@@ -748,8 +759,14 @@ function render(){
    }else e.textContent=grid[r][c];
    const noteText=!autoDomains&&!grid[r][c]&&marks?.size?" pencil marks "+[...marks].sort((a,b)=>a-b).join(", "):"";
    const yellow=solutionMismatch(i),wrong=!showingSolution()&&isWrongAssignment(i);if(yellow)e.classList.add("solution-mismatch");if(wrong)e.classList.add("mp-wrong");e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText+(yellow?" corrected assignment":wrong?" incorrect assignment":""));
-   e.onclick=()=>{if(!gameCanPlay()||showingSolution()||mpCooldown)return;confirmLoad();selected=i;render();if(grid[r][c]&&!isInfeasible)setStatus(filledMessage(r,c));};
-   e.ondblclick=()=>openPicker(i);b.append(e);
+   e.onclick=event=>{
+    if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden){resetCellClick();return;}
+    if(!$("picker").hidden)closePicker();
+    const double=isCellDoubleClick(i,performance.now(),event.detail>0);
+    if(double){openPicker(i);return;}
+    confirmLoad();selected=i;render();if(grid[r][c]&&!isInfeasible)setStatus(filledMessage(r,c));
+   };
+   b.append(e);
   }
   clue(3*n+r);
  }
@@ -809,7 +826,7 @@ function redoMove(){
  if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}
  else setStatus("Move redone.");
 }
-function closePicker(){$("picker").hidden=true}
+function closePicker(){resetCellClick();$("picker").hidden=true}
 function openPicker(i){
  if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
  if(isInfeasible)return undoRequired();
@@ -827,7 +844,14 @@ function openPicker(i){
  pad.querySelector("button:not(:disabled)")?.focus();
 }
 $("picker-close").onclick=closePicker;
-document.addEventListener("pointerdown",e=>{if(!$("picker").hidden&&!$("picker").contains(e.target)&&!e.target.closest(".cell"))closePicker()});
+document.addEventListener("pointerdown",e=>{
+ if(!e.target.closest("#board .cell")){
+  resetCellClick();
+  if(!$("picker").hidden&&!$("picker").contains(e.target))closePicker();
+ }
+});
+document.addEventListener("keydown",resetCellClick);
+window.addEventListener("blur",resetCellClick);
 window.addEventListener("resize",closePicker);
 function renderAssistOptions(){
  const empty=emptyPlayerGrid();

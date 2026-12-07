@@ -75,3 +75,22 @@ test("solution viewing preserves assignment history, redo, selection and undo co
   a.undo();a.undo();assert.deepEqual(read().grid,[[0,0],[0,0]]);assert.equal(read().undos,3);
   a.show();a.undo();assert.equal(read().undos,3);assert.equal(read().redo,2);
 });
+
+test("double-clicks require two consecutive pointer clicks on the same logical cell",()=>{
+  const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+  const source=html.slice(html.indexOf("const CELL_DOUBLE_CLICK_MS="),html.indexOf("function render(){",html.indexOf("const CELL_DOUBLE_CLICK_MS=")));
+  const context=vm.createContext({});
+  vm.runInContext(source+"\nglobalThis.api={click:isCellDoubleClick,reset:resetCellClick};",context);
+  const {click,reset}=context.api;
+  assert.equal(click(0,100,true),false);
+  assert.equal(click(1,120,true),false,"a different cell never opens the picker");
+  assert.equal(click(1,140,true),true,"two successive clicks on cell 1 open it");
+  assert.equal(click(1,160,true),false,"a third click starts a new pair");
+  assert.equal(click(1,700,true),false,"an expired pair does not count");
+  assert.equal(click(1,710,false),false,"keyboard activation resets the pair");
+  assert.equal(click(1,720,true),false);
+  reset();
+  assert.equal(click(1,730,true),false,"intervening controls reset the pair");
+  assert.equal(click(1,740,true),true);
+  assert.doesNotMatch(html,/\.ondblclick\s*=/);
+});
