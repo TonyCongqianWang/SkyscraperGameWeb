@@ -22,21 +22,36 @@ export function validBoard(grid,puzzle) {
 }
 export function correctAssignments(grid,puzzle) {
   if(!validBoard(grid,puzzle))return 0;
-  return grid.reduce((sum,value,i)=>sum+(!Number(puzzle.givens[i])&&value===Number(puzzle.solution[i])?1:0),0);
+  return grid.reduce((sum,value,i)=>sum+(!Number(puzzle.givens[i])&&value?(value===Number(puzzle.solution[i])?1:-1):0),0);
 }
 export function rankedProgress(room) {
   const round=room.round,count=roundPuzzles(round).length;
-  const hasFinisher=round.results.length>0,final=room.phase==="finished";
+  const final=room.phase==="finished";
   const entries=round.participants.map(playerId=>{
     const progress=playerProgress(round,playerId),result=round.results.find(r=>r.playerId===playerId);
-    return {playerId,completed:result?count:progress.completed.length,
-      ...(final&&!hasFinisher?{correct:progress.completed.length>progress.index?0:correctAssignments(progress.board,playerPuzzle(round,playerId))}:{}),
+    return {playerId,name:room.players.find(p=>p.id===playerId)?.name??result?.name??"Player",completed:result?count:progress.completed.length,
+      ...(final&&!result?{correct:progress.completed.length>progress.index?0:correctAssignments(progress.board,playerPuzzle(round,playerId))}:{}),
       ...(result?{elapsedMs:result.elapsedMs}:{})};
   });
-  const compare=(a,b)=>b.completed-a.completed||(a.completed===count?(a.elapsedMs??0)-(b.elapsedMs??0):final&&!hasFinisher?(b.correct??0)-(a.correct??0):0);
+  const compare=(a,b)=>b.completed-a.completed||(a.completed===count?(a.elapsedMs??0)-(b.elapsedMs??0):final?(b.correct??0)-(a.correct??0):0);
   entries.sort(compare);
   return entries.map((entry,i)=>({...entry,rank:i&&compare(entries[i-1],entry)===0?null:i+1}))
     .map((entry,i,all)=>({...entry,rank:entry.rank??all.slice(0,i).reverse().find(x=>x.rank!==null).rank}));
+}
+export function roundDetails(room) {
+ const round=room.round,count=roundPuzzles(round).length;
+ return rankedProgress(room).map(entry=>{
+  const progress=playerProgress(round,entry.playerId),hints=playerHints(round,entry.playerId,room.settings);
+  const started=progress.startedAt??round.startAt;
+  const end=Math.min(round.endedAt??started,progress.leftAt??Infinity);
+  const puzzles=Array.from({length:count},(_,index)=>{
+   const completed=progress.completed[index],usage=progress.hintUses?.[index]??{};
+   const elapsedMs=completed?.elapsedMs??(index===progress.index&&started!=null?Math.max(0,end-started):null);
+   return {elapsedMs,completed:!!completed,checks:usage.check??0,reveals:usage.reveal??0};
+  });
+  return {...entry,puzzles,checks:Math.max(0,(room.settings.checks??0)+(round.grants?.check??0)-hints.check),
+    reveals:Math.max(0,(room.settings.reveals??0)+(round.grants?.reveal??0)-hints.reveal)};
+ });
 }
 export function roomView(room, playerId, online, now, includeReceipt = false) {
   const round = room.round;
@@ -49,7 +64,7 @@ export function roomView(room, playerId, online, now, includeReceipt = false) {
   return {
     type:"state", you:playerId, host:room.host, phase:room.phase,
     serverNow:now, settings:room.settings,
-    players:room.players.map(p=>({id:p.id,name:p.name,online:online.has(p.id)})),
+    players:room.players.filter(p=>!p.left).map(p=>({id:p.id,name:p.name,online:online.has(p.id)})),
     round:round ? {
       id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
       participants:round.participants, results,
@@ -58,7 +73,8 @@ export function roomView(room, playerId, online, now, includeReceipt = false) {
       ...(progress.completed[progress.index]?{puzzleFinished:progress.completed[progress.index]}:{}),
       ...(active&&progress.board?{myBoard:progress.board}:{}),
       ranking:rankedProgress(room),
-      ...(active&&finished&&count>1?{completedPuzzles:roundPuzzles(round).map((p,i)=>({
+      ...(room.phase==="finished"?{details:roundDetails(room)}:{}),
+      ...(active&&finished?{completedPuzzles:roundPuzzles(round).map((p,i)=>({
         puzzle:publicPuzzle(p),board:[...p.solution].map(Number),...progress.completed[i]
       }))}:{}),
       hints:hintView(round, playerId, room.settings, includeReceipt),
@@ -75,7 +91,7 @@ export function roomView(room, playerId, online, now, includeReceipt = false) {
 export const validHintLimit = value => Number.isInteger(value) && value >= 0 && value <= 999;
 export function playerHints(round, playerId, settings) {
   return round.hints?.[playerId] ?? {
-    reveal: settings.reveals ?? 0, check: settings.checks ?? 0, last: null
+    reveal: (settings.reveals ?? 0)+(round.grants?.reveal??0), check: (settings.checks ?? 0)+(round.grants?.check??0), last: null
   };
 }
 

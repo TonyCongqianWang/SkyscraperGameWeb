@@ -155,7 +155,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(countdown.round.startAt, null);
     assert.equal(countdown.round.participants.length, 2);
     const late = await login(room, "Late", false);
-    assert.ok(await late.read(failed("Join after")));
+    const lateCountdown=await late.read(phase("countdown"));
+    assert.equal(lateCountdown.round.participants.length,3);
+    late.send({type:"leave"});await late.read(m=>m.type==="left");
+
     mark = host.mark();
     host.send({type: "settings", settings: {...settings, autoDomains: false}});
     host.send({type: "submit", roundId: countdown.round.id, grid: solution});
@@ -450,7 +453,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await squares(alice).nth(i).click();
       await alice.keyboard.press(canonical[i]);
     }
-    await bob.locator("#mp-results tr").filter({hasText: /Alice.*Finished/}).waitFor();
+    await bob.locator("#mp-results tr").filter({hasText: /Alice.*(?:Winner|Finished)/}).waitFor();
     assert.ok(await selected.evaluate(element => element.isConnected));
     assert.ok(await bob.locator("#picker").isVisible());
     await bob.locator("#picker-pad button").getByText("1", {exact: true}).tap();
@@ -459,7 +462,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await bob.locator("#picker-pad button").getByText(canonical[i], {exact: true}).tap();
     }
     for (const page of [alice, bob]) {
-      await page.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*Finished")}).waitFor();
+      await page.locator("#mp-results tr").filter({hasText: new RegExp(bobName + ".*(?:Winner|Finished)")}).waitFor();
     }
     assert.deepEqual(await alice.locator("#mp-results tr").allTextContents(),
       (await bob.locator("#mp-results tr").allTextContents()).map(row =>

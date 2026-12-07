@@ -179,11 +179,28 @@ export class GameRoom extends DurableObject {
         });
       } else {
         if (message.create === true) throw new RoomError("Room already exists", 4004);
-        if (room.phase !== "lobby") throw new RoomError("Join after the round");
-        if (room.players.length >= MAX_PLAYERS) throw new RoomError("Room is full");
+        if (room.phase === "finished") throw new RoomError("Join after the round");
+        if (room.players.filter(p=>!p.left).length >= MAX_PLAYERS || (room.round?.participants.length??0)>=MAX_PLAYERS) throw new RoomError("Room is full");
         room.players.push(player);
+        if(room.round){
+         room.round.participants.push(player.id);
+         (room.round.progress??={})[player.id]={index:0,completed:[],startedAt:room.round.startAt,board:null};
+        }
+        if(!room.host)room.host=player.id;
         await this.save(room);
       }
+    }
+
+    if(player.left || (room&&room.round&&["countdown","running"].includes(room.phase)&&!room.round.participants.includes(player.id))){
+      if(room.players.filter(p=>!p.left).length>=MAX_PLAYERS&&player.left)throw new RoomError("Room is full");
+      if(room.round&&["countdown","running"].includes(room.phase)&&!room.round.participants.includes(player.id)){
+       if(room.round.participants.length>=MAX_PLAYERS)throw new RoomError("Room is full");
+       room.round.participants.push(player.id);
+      }
+      delete player.left;
+      if(room.round?.progress?.[player.id])delete room.round.progress[player.id].leftAt;
+      if(!room.host)room.host=player.id;
+      await this.save(room);
     }
 
     for (const other of this.sockets(ws)) {
@@ -202,7 +219,7 @@ export class GameRoom extends DurableObject {
   async action(ws, message, playerId, receivedAt) {
     const room = structuredClone(this.room);
     const player = room?.players.find(p => p.id === playerId);
-    if (!player) {
+    if (!player || player.left) {
       ws.close(4003, "Room expired");
       return;
     }
@@ -256,6 +273,9 @@ export class GameRoom extends DurableObject {
         const next = consumeHint(round, playerId, room.settings, message);
         if (!next) throw new RoomError("Invalid hint or no uses remaining");
         (round.hints ??= {})[playerId] = next;
+        const usage=(progress.hintUses??={})[progress.index]??={};
+        usage[message.kind]=(usage[message.kind]??0)+1;
+        (round.progress??={})[playerId]=progress;
         await this.save(room);
         // Only the requesting player receives the result and updated allowance.
         send(ws, {type: "hint", roundId: round.id, ...(count>1?{puzzleIndex:progress.index}:{}), hints: hintView(round, playerId, room.settings, true)});
@@ -283,7 +303,7 @@ export class GameRoom extends DurableObject {
         (round.progress??={})[playerId]=progress;
         if(progress.completed.length===count){
           round.results.push({playerId,name:player.name,finishedAt:receivedAt,elapsedMs:receivedAt-round.startAt});
-          if(round.results.length===round.participants.length)this.finish(room);
+          if(this.allActiveFinished(room))this.finish(room);
         }
         break;
       }
@@ -310,17 +330,32 @@ export class GameRoom extends DurableObject {
         room.phase = "lobby";
         room.round = null;
         room.deadline = Date.now() + DAY;
-        room.players = room.players.filter(p => p.id === room.host || online.has(p.id));
+        room.players = room.players.filter(p => !p.left && (p.id === room.host || online.has(p.id)));
         break;
       }
-      case "leave":
-        if (room.phase !== "lobby" || host) return;
-        room.players = room.players.filter(p => p.id !== playerId);
+      case "leave": {
+        if(room.round){
+         player.left=true;
+         if(room.phase==="running"||room.phase==="countdown"){
+          progress.leftAt=receivedAt;
+          (round.progress??={})[playerId]=progress;
+         }
+        }else room.players=room.players.filter(p=>p.id!==playerId);
+        if(host){
+         const others=room.players.filter(p=>!p.left&&p.id!==playerId);
+         const online=this.online(ws);
+         const connected=others.filter(p=>online.has(p.id));
+         const candidates=connected.length?connected:others;
+         room.host=candidates.length?candidates[Math.floor(Math.random()*candidates.length)].id:null;
+        }
+        if(room.phase==="running"&&this.allActiveFinished(room))this.finish(room);
         await this.save(room);
         ws.serializeAttachment(null);
-        ws.close(1000, "Left room");
+        send(ws,{type:"left"});
+        ws.close(1000,"Left room");
         this.broadcast();
         return;
+      }
       default:
         throw new RoomError("Action unavailable in this room state");
     }
@@ -349,8 +384,13 @@ export class GameRoom extends DurableObject {
     room.deadline = Date.now() + 3000;
     room.round = {
       id: crypto.randomUUID(), revealAt: room.deadline, startAt: null, puzzles, results: [], hints: {}, progress:{},
-      participants: room.players.filter(p => online.has(p.id)).map(p => p.id)
+      participants: room.players.filter(p => !p.left && online.has(p.id)).map(p => p.id)
     };
+  }
+
+  allActiveFinished(room){
+    const active=room.round.participants.filter(id=>!room.players.find(p=>p.id===id)?.left);
+    return active.length>0&&active.every(id=>room.round.results.some(r=>r.playerId===id));
   }
 
   finish(room) {

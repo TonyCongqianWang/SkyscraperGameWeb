@@ -34,8 +34,10 @@ function mpSetupNickname(){
  $("mp-reroll").onclick=mpUseGeneratedName;
 }
 
-const mpGet=k=>{try{return sessionStorage.getItem(k);}catch{return null;}};
-const mpPut=(k,v)=>{try{sessionStorage.setItem(k,v);}catch{}};
+// Keep room credentials across reloads/browser restarts; preserve existing
+// session-storage credentials during migration. Board snapshots stay local.
+const mpGet=k=>{try{return localStorage.getItem(k)??sessionStorage.getItem(k);}catch{try{return sessionStorage.getItem(k);}catch{return null;}}};
+const mpPut=(k,v)=>{try{localStorage.setItem(k,v);}catch{try{sessionStorage.setItem(k,v);}catch{}}};
 const mpNow=()=>performance.now()+mpOffset;
 const mpKey=()=> "skyscraper.room."+mpRoom;
 function mpStatus(text){
@@ -44,6 +46,15 @@ function mpStatus(text){
 }
 function mpSend(m){if(mpSocket?.readyState!==1)return false;mpSocket.send(JSON.stringify(m));return true;}
 function mpResult(s=mpState){return s?.round?.results.find(x=>x.playerId===s.you);}
+function mpOrdinal(rank){
+ const mod=rank%100;
+ return rank+(mod>=11&&mod<=13?"th":({1:"st",2:"nd",3:"rd"}[rank%10]??"th"));
+}
+function mpFinishLabel(rank){return rank===1?"Winner 👑":"Finished "+mpOrdinal(rank);}
+function mpFinishMessage(s=mpState){
+ const rank=s?.round?.ranking?.find(r=>r.playerId===s.you)?.rank;
+ return rank?mpFinishLabel(rank):"Finished";
+}
 function mpCanPlay(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.puzzleIndex===mpPuzzleIndex&&mpState.round.participants.includes(mpState.you)&&!mpResult()&&!mpState.round.puzzleFinished&&!mpPending&&!mpHintPending&&!mpAdvancePending;}
 function mpShouldAdvance(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.puzzleIndex===mpPuzzleIndex&&!!mpState.round.puzzleFinished&&!mpResult();}
 function mpAdvance(){
@@ -72,7 +83,7 @@ function mpCanReviewSolution(){return mpState?.phase==="finished"&&mpState.round
 function mpRenderReview(){
  const available=mpCanReviewSolution();
  $("show-solution").hidden=!available;
- const browsing=!!mpResult()&&(mpState?.round?.completedPuzzles?.length??0)>1;
+ const browsing=!!mpResult()&&(mpState?.round?.completedPuzzles?.length??0)>0;
  $("mp-history").hidden=available||browsing;
  $("mp-browse").hidden=!browsing;
  $("mp-previous-puzzle").disabled=!browsing||mpPuzzleIndex===0||!$("statistics").hidden;
@@ -187,6 +198,7 @@ function mpRestore(){
 function mpApply(s,index=s.round.puzzleIndex,entry=null){
  const p=entry?.puzzle??s.round.puzzle;
  mpPuzzleIndex=index;mpAdvancePending=false;mpLastBoardSent=null;clearCooldown();
+ $("mp-finish-place").hidden=true;
  ++requestId;confirmLoad();pendingPuzzleId=null;solution=[];solutionKnown=false;
  n=p.size;clues=p.clues.slice();initial=Array.from({length:n},(_,r)=>p.givens.slice(r*n,(r+1)*n));
  grid=initial.map(row=>row.slice());solutionView=null;history=[];redoHistory=[];moves=[];manualCandidates=new Map();invalidCandidates=new Map();
@@ -199,9 +211,15 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
  $("source-note").textContent=(s.round.puzzleCount>1?"Puzzle "+(index+1)+" / "+s.round.puzzleCount+" · ":"")+n+" × "+n+" · "+mpDifficultyLabel(p.difficulty)+" · Assist: "+assistMode;
  closePicker();toggleHelp(false);
  const saved=mpGet(mpBoardKey())||(index===0?mpGet(mpKey()+".board"):null);
- if(!saved&&s.round.myBoard&&!entry)grid=Array.from({length:n},(_,r)=>s.round.myBoard.slice(r*n,(r+1)*n));
  mpRestore();
- if(entry)grid=Array.from({length:n},(_,r)=>entry.board.slice(r*n,(r+1)*n));
+ // A finished board is authoritative. When local storage is unavailable or
+ // stale, resume the server's latest acknowledged assignments.
+ const authoritative=entry?.board??(s.round.puzzleFinished?s.round.myBoard:null);
+ const serverBoard=authoritative??(!saved?s.round.myBoard:null);
+ if(serverBoard&&!grid.flat().every((value,i)=>value===serverBoard[i])){
+  grid=Array.from({length:n},(_,r)=>serverBoard.slice(r*n,(r+1)*n));
+  history=[];redoHistory=[];moves=[];invalidCandidates=new Map();lastMove=-1;
+ }
  isInfeasible=evaluateState();
  $("mp-game").hidden=false;render();
  if(isInfeasible)undoRequired();
@@ -291,6 +309,32 @@ function mpPlayerRow(player,state){
  return row;
 }
 
+function mpRenderDetails(){
+ const s=mpState,round=s?.round,dialog=$("mp-ranking-dialog");
+ $("mp-ranking-table").setAttribute("aria-expanded",String(dialog.open));
+ if(!round?.details){if(dialog.open)dialog.close();return;}
+ const head=$("mp-details-head"),body=$("mp-details-body");
+ const headers=["Rank","Player",...Array.from({length:round.puzzleCount},(_,i)=>"Puzzle "+(i+1)),"Total checks","Total reveals","Status"];
+ head.replaceChildren(...headers.map(label=>{const cell=document.createElement("th");cell.scope="col";cell.textContent=label;return cell;}));
+ body.replaceChildren(...round.details.map(r=>{
+  const row=document.createElement("tr");
+  for(const value of [r.rank,r.name+(r.playerId===s.you?" (you)":"")])row.insertCell().textContent=value;
+  for(const p of r.puzzles){
+   const cell=row.insertCell();
+   if(p.elapsedMs===null){cell.textContent="—";continue;}
+   const time=document.createElement("div"),hints=document.createElement("small");
+   time.textContent=formatTime(Math.floor(p.elapsedMs/10))+(p.completed?"":" (unfinished)");
+   hints.textContent=p.checks+" checks · "+p.reveals+" reveals";cell.append(time,hints);
+  }
+  row.insertCell().textContent=r.checks;row.insertCell().textContent=r.reveals;
+  row.insertCell().textContent=r.completed===round.puzzleCount?mpFinishLabel(r.rank):r.completed+"/"+round.puzzleCount+" · "+(r.correct??0)+" pts";
+  return row;
+ }));
+}
+function mpOpenDetails(){
+ if(mpState?.phase!=="finished"||!mpState.round?.details)return;
+ mpRenderDetails();$("mp-ranking-dialog").showModal();$("mp-ranking-table").setAttribute("aria-expanded","true");
+}
 function mpRenderRoom(){
  const s=mpState;if(!s)return;
  $("mp-join").hidden=true;$("mp-room").hidden=false;$("mp-room-code").textContent=mpRoom;
@@ -308,11 +352,11 @@ function mpRenderRoom(){
  if(round){
   const ranked=round.ranking.map(r=>{
    const player=s.players.find(p=>p.id===r.playerId),finished=r.completed===round.puzzleCount;
-   const name=(player?.name||"Player")+(r.playerId===s.you?" (you)":"");
+   const name=(r.name||player?.name||"Player")+(r.playerId===s.you?" (you)":"");
    const time=finished?formatTime(Math.floor(r.elapsedMs/10)):"—";
-   const status=finished?"Finished":s.phase==="finished"?"Did not finish":player?.online?"Playing":"Disconnected";
+   const status=finished?mpFinishLabel(r.rank):s.phase==="finished"?"Did not finish":player?.online?"Playing":"Disconnected";
    const progress=round.puzzleCount>1||r.correct!==undefined?" · "+r.completed+"/"+round.puzzleCount:"";
-   const correct=r.correct!==undefined?" · "+r.correct+" correct":"";
+   const correct=r.correct!==undefined?" · "+r.correct+" pts":"";
    return [String(r.rank),name,time,status+progress+correct];
   });
   $("mp-count").textContent=round.results.length+" / "+round.participants.length+" finished";
@@ -320,11 +364,15 @@ function mpRenderRoom(){
    const row=document.createElement("tr");
    for(const value of values)row.insertCell().textContent=value;
    const status=row.lastElementChild;
-   status.className="mp-player-status"+(status.textContent.startsWith("Finished")?" finished":"");
+   status.className="mp-player-status"+(/^(Finished|Winner)/.test(status.textContent)?" finished":"");
    return row;
   }));
  }
- mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":s.phase==="finished"?"Round finished.":mpResult()?"Your solution was accepted.":"Round running.");
+ $("mp-ranking-table").tabIndex=s.phase==="finished"?0:-1;
+ $("mp-ranking-table").classList.toggle("expandable",s.phase==="finished");
+ $("mp-ranking-expand").hidden=s.phase!=="finished";
+ mpRenderDetails();
+ mpStatus(!mpConnected?"Disconnected — reconnecting. Timer continues.":lobby?(host?"Configure the round and start when ready.":"Waiting for host."):s.phase==="countdown"?"Get ready…":s.phase==="finished"?"Round finished.":mpResult()?mpFinishMessage(s):"Round running.");
 }
 function mpOnState(s){
  const old=mpState,wasPlayable=mpCanPlay();
@@ -348,7 +396,8 @@ function mpOnState(s){
  if(completed&&mpPuzzleIndex===s.round.puzzleIndex){
   mpPending=false;stats.elapsedCs=Math.floor(completed.elapsedMs/10);stats.frozen=true;
   const newlyCompleted=!sameRound||!old?.round?.puzzleFinished||old.round.puzzleIndex!==s.round.puzzleIndex;
-  if(newlyCompleted){mpSave();showStatistics(true);setStatus(result?"✓ Round complete!":"✓ Puzzle solved! Open the next puzzle when ready.");}
+  if(newlyCompleted){mpSave();showStatistics(true);setStatus(result?mpFinishMessage(s):"✓ Puzzle solved! Open the next puzzle when ready.");}
+  if(result){$("mp-finish-place").textContent=mpFinishMessage(s);$("mp-finish-place").hidden=false;}
  }else if(result){
   mpPending=false;
  }else if(s.phase==="finished"){
@@ -375,6 +424,7 @@ function mpOpen(create=false){
    mpConnected=true;mpCreate=false;mpAttempts=0;mpPut(mpKey(),JSON.stringify({token:mpToken,name:mpName,generated:mpName===mpGeneratedName}));
    const u=new URL(location.href);u.searchParams.set("room",mpRoom);window.history.replaceState(null,"",u);
    mpOnState(m);
+  }else if(m.type==="left"){mpLeaveLocal();return;
   }else if(m.type==="hint"){
    if(m.roundId!==mpRoundId||!mpState?.round||!m.hints||(m.puzzleIndex!==undefined&&m.puzzleIndex!==mpPuzzleIndex))return;
    mpState.round.hints={reveal:m.hints.reveal,check:m.hints.check};
@@ -408,7 +458,16 @@ function mpJoin(create){
  if(savedName)mpGeneratedName=stored.generated?savedName:"";
  mpName=savedName||enteredName||mpGeneratedName;
  $("mp-name").value=mpName;
- mpToken=stored?.token||crypto.randomUUID();$("mp-game").hidden=true;$("mp-ranking").hidden=true;mpOpen(create);
+ mpToken=stored?.token||crypto.randomUUID();
+ mpPut(mpKey(),JSON.stringify({token:mpToken,name:mpName,generated:mpName===mpGeneratedName}));
+ $("mp-game").hidden=true;$("mp-ranking").hidden=true;mpOpen(create);
+}
+function mpLeaveLocal(){
+ ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);clearCooldown();closePicker();
+ mpState=null;mpDraft=null;mpRoundId=null;mpConnected=false;mpPending=false;mpHintPending=false;mpAdvancePending=false;
+ $("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-room").hidden=true;$("mp-join").hidden=false;
+ if($("mp-ranking-dialog").open)$("mp-ranking-dialog").close();
+ const u=new URL(location.href);u.searchParams.delete("room");window.history.replaceState(null,"",u);mpStatus("Left room. Enter its code to reconnect.");
 }
 function mpStartup(){
  $("show-solution").hidden=true;$("domains").disabled=true;
@@ -436,12 +495,14 @@ function mpStartup(){
  $("mp-invite").onclick=async()=>{const u=new URL(location.href);u.searchParams.set("room",mpRoom);try{await navigator.clipboard.writeText(u.href);mpStatus("Invite copied.");}catch{mpStatus("Share this URL: "+u.href);}};
  $("mp-leave").onclick=()=>{
   mpSave();
-  if(mpState?.phase==="lobby"&&mpState.host!==mpState.you)mpSend({type:"leave"});
-  ++mpGen;mpSocket?.close();clearTimeout(mpRetry);clearInterval(mpPing);clearCooldown();closePicker();
-  mpState=null;mpDraft=null;mpRoundId=null;mpConnected=false;mpPending=false;mpHintPending=false;
-  $("mp-game").hidden=true;$("mp-ranking").hidden=true;$("mp-room").hidden=true;$("mp-join").hidden=false;
-  const u=new URL(location.href);u.searchParams.delete("room");window.history.replaceState(null,"",u);mpStatus("Left room. Enter its code to reconnect.");
+  if(mpConnected&&mpSend({type:"leave"})){mpStatus("Leaving room…");}
+  else{mpStatus("Reconnect before leaving the room.");}
  };
+ $("mp-ranking-table").onclick=mpOpenDetails;
+ $("mp-ranking-table").onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&mpState?.phase==="finished"){e.preventDefault();mpOpenDetails();}};
+ $("mp-ranking-expand").onclick=mpOpenDetails;
+ $("mp-ranking-close").onclick=()=>$("mp-ranking-dialog").close();
+ $("mp-ranking-dialog").onclose=()=>$("mp-ranking-table").setAttribute("aria-expanded","false");
  const code=new URL(location.href).searchParams.get("room")?.toLowerCase();
  if(code&&/^[a-f0-9]{12}$/.test(code)){
   $("mp-code").value=code;let saved;try{saved=JSON.parse(mpGet("skyscraper.room."+code)||"null");}catch{}

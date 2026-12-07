@@ -5,13 +5,19 @@
     <p class="sub" id="mp-count"></p>
     <p id="mp-clock"></p>
   </header>
-  <div class="mp-table-frame">
+  <div class="mp-table-frame" id="mp-ranking-table" tabindex="-1" aria-controls="mp-ranking-dialog" aria-expanded="false">
     <table class="mp-table" aria-labelledby="mp-ranking-heading">
       <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Time</th><th scope="col">Status</th></tr></thead>
       <tbody id="mp-results"></tbody>
     </table>
   </div>
+  <button id="mp-ranking-expand" type="button" class="mp-details-link" hidden>Detailed results ↗</button>
 </section>
+<dialog id="mp-ranking-dialog" aria-labelledby="mp-details-title">
+ <header><h2 id="mp-details-title">Round results</h2><button id="mp-ranking-close" type="button" aria-label="Close round results">×</button></header>
+ <p class="sub">Puzzle times and hint usage. Incomplete puzzles score +1 per correct entry and −1 per incorrect entry; givens and blank cells are excluded.</p>
+ <div class="mp-details-scroll"><table class="mp-table"><thead><tr id="mp-details-head"></tr></thead><tbody id="mp-details-body"></tbody></table></div>
+</dialog>
 <aside class="panel controls" id="mp-panel" aria-labelledby="mp-heading">
   <header class="mp-header">
     <h2 id="mp-heading">Multiplayer</h2>
@@ -47,8 +53,10 @@
           <input id="mp-difficulty" type="range" min="0" max="7" step="1" value="2" aria-valuetext="Medium" aria-describedby="mp-availability" disabled>
           <p id="mp-availability" class="sub" hidden></p>
         </div>
+        <hr class="mp-setting-divider">
         <fieldset class="mp-mode" id="mp-domain-assist" disabled>
-          <legend>Domain assist</legend>
+          <legend class="mp-mode-legend">Domain assist</legend>
+          <span class="mp-mode-label" aria-hidden="true">Domain assist</span>
           <div class="mp-mode-options">
             <label><input type="radio" name="mp-assist-mode" value="full"><span>Full</span></label>
             <label><input type="radio" name="mp-assist-mode" value="light"><span>Light</span></label>
@@ -61,6 +69,7 @@
             <span id="mp-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span>
           </button>
         </div>
+        <hr class="mp-setting-divider">
         <div class="mp-hint-setting">
           <label for="mp-puzzle-count">Puzzles per round</label>
           <div class="mp-hint-field">
@@ -83,6 +92,7 @@
           </div>
         </div>
         <p class="sub mp-hint-note">Hints are shared across puzzles in a round. 0 disables a hint; enter up to 999.</p>
+        <hr class="mp-setting-divider">
         <button id="mp-start" class="primary" type="button" hidden>Start round</button>
         <div id="mp-grants" class="mp-grants" hidden><span>Grant to every player</span><div><button id="mp-grant-check" type="button">+1 Check</button><button id="mp-grant-reveal" type="button">+1 Reveal</button></div></div>
         <button id="mp-end" class="primary mp-secondary" type="button" hidden>End round</button>
