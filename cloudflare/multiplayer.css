@@ -184,4 +184,5 @@
 .mp-details-scroll .mp-table th,.mp-details-scroll .mp-table td{white-space:nowrap;text-align:left}
 .mp-details-scroll .mp-table th{position:sticky;top:0}
 .mp-details-scroll small{display:block;color:#66523a}
-#mp-finish-place{font-weight:750;color:#805115;text-align:center;margin:0 0 8px}
+#mp-finish-place{font-weight:750;color:#805115;text-align:center;margin:12px 0 0;min-height:36px;display:grid;place-items:center}
+#mp-finish-place[hidden]{display:none!important}
