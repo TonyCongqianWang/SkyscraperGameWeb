@@ -76,21 +76,34 @@ test("solution viewing preserves assignment history, redo, selection and undo co
   a.show();a.undo();assert.equal(read().undos,3);assert.equal(read().redo,2);
 });
 
-test("double-clicks require two consecutive pointer clicks on the same logical cell",()=>{
+test("double-clicks require the same cell and input type, with device-specific windows",()=>{
   const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
   const source=html.slice(html.indexOf("const CELL_DOUBLE_CLICK_MS="),html.indexOf("function render(){",html.indexOf("const CELL_DOUBLE_CLICK_MS=")));
   const context=vm.createContext({});
   vm.runInContext(source+"\nglobalThis.api={click:isCellDoubleClick,reset:resetCellClick};",context);
   const {click,reset}=context.api;
-  assert.equal(click(0,100,true),false);
-  assert.equal(click(1,120,true),false,"a different cell never opens the picker");
-  assert.equal(click(1,140,true),true,"two successive clicks on cell 1 open it");
-  assert.equal(click(1,160,true),false,"a third click starts a new pair");
-  assert.equal(click(1,700,true),false,"an expired pair does not count");
-  assert.equal(click(1,710,false),false,"keyboard activation resets the pair");
-  assert.equal(click(1,720,true),false);
+  for(const [type,threshold] of [["touch",250],["mouse",500],["pen",250]]){
+    reset();
+    assert.equal(click(0,100,type),false);
+    assert.equal(click(1,120,type),false,"a different cell never opens the picker");
+    assert.equal(click(1,120+threshold,type),true,"same cell within the device window");
+    assert.equal(click(1,140+threshold,type),false,"third click starts a new pair");
+    assert.equal(click(1,141+2*threshold,type),false,"expired pair does not count");
+    assert.equal(click(1,142+2*threshold,null),false,"keyboard activation resets the pair");
+    assert.equal(click(1,143+2*threshold,type),false);
+    reset();
+    assert.equal(click(1,150+2*threshold,type),false);
+    assert.equal(click(1,160+2*threshold,type),true);
+  }
   reset();
-  assert.equal(click(1,730,true),false,"intervening controls reset the pair");
-  assert.equal(click(1,740,true),true);
+  assert.equal(click(0,0,"touch"),false);
+  assert.equal(click(0,300,"touch"),false,"300ms is too late for touch");
+  reset();
+  assert.equal(click(0,0,"mouse"),false);
+  assert.equal(click(0,300,"mouse"),true,"300ms is fine for mouse");
+  reset();
+  assert.equal(click(0,0,"touch"),false);
+  assert.equal(click(0,100,"mouse"),false,"switching devices cannot complete a pair");
+  assert.equal(click(0,200,"mouse"),true);
   assert.doesNotMatch(html,/\.ondblclick\s*=/);
 });

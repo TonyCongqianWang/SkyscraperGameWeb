@@ -728,13 +728,14 @@ function hideSolution(){
 function checkOne(i){if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
 // The board is rebuilt on selection, so track clicks by logical cell index,
 // not by the transient DOM element or the browser's global click count.
-const CELL_DOUBLE_CLICK_MS=500;
-let previousCellClick=null;
-function resetCellClick(){previousCellClick=null;}
-function isCellDoubleClick(index,now,pointerClick){
- if(!pointerClick){resetCellClick();return false;}
- const double=previousCellClick?.index===index&&now>=previousCellClick.at&&now-previousCellClick.at<=CELL_DOUBLE_CLICK_MS;
- previousCellClick=double?null:{index,at:now};
+const CELL_DOUBLE_CLICK_MS={touch:250,mouse:500,pen:250};
+let previousCellClick=null,cellPointerType=null;
+function resetCellClick(){previousCellClick=null;cellPointerType=null;}
+function isCellDoubleClick(index,now,pointerType){
+ if(!pointerType){resetCellClick();return false;}
+ const windowMs=CELL_DOUBLE_CLICK_MS[pointerType]??CELL_DOUBLE_CLICK_MS.mouse;
+ const double=previousCellClick?.index===index&&previousCellClick.pointerType===pointerType&&now>=previousCellClick.at&&now-previousCellClick.at<=windowMs;
+ previousCellClick=double?null:{index,at:now,pointerType};
  return double;
 }
 function render(){
@@ -761,8 +762,12 @@ function render(){
    const yellow=solutionMismatch(i),wrong=!showingSolution()&&isWrongAssignment(i);if(yellow)e.classList.add("solution-mismatch");if(wrong)e.classList.add("mp-wrong");e.setAttribute("aria-label","Row "+(r+1)+" column "+(c+1)+" value "+(grid[r][c]||"empty")+noteText+(yellow?" corrected assignment":wrong?" incorrect assignment":""));
    e.onclick=event=>{
     if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden){resetCellClick();return;}
+    // Older browsers dispatch click as MouseEvent; remember the actual
+    // pointerdown type as a fallback, even when the board is rebuilt.
+    const pointerType=event.detail>0?(event.pointerType||cellPointerType||(event.sourceCapabilities?.firesTouchEvents?"touch":"mouse")):null;
+    cellPointerType=null;
     if(!$("picker").hidden)closePicker();
-    const double=isCellDoubleClick(i,performance.now(),event.detail>0);
+    const double=isCellDoubleClick(i,performance.now(),pointerType);
     if(double){openPicker(i);return;}
     confirmLoad();selected=i;render();if(grid[r][c]&&!isInfeasible)setStatus(filledMessage(r,c));
    };
@@ -848,8 +853,11 @@ document.addEventListener("pointerdown",e=>{
  if(!e.target.closest("#board .cell")){
   resetCellClick();
   if(!$("picker").hidden&&!$("picker").contains(e.target))closePicker();
- }
+ }else if(e.isPrimary&&e.button===0){
+  cellPointerType=e.pointerType||"mouse";
+ }else resetCellClick();
 });
+document.addEventListener("pointercancel",resetCellClick);
 document.addEventListener("keydown",resetCellClick);
 window.addEventListener("blur",resetCellClick);
 window.addEventListener("resize",closePicker);
