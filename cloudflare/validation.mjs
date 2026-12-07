@@ -18,6 +18,11 @@ export function roomView(room, playerId, online, now, includeReceipt = false) {
       id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
       participants:round.participants, results,
       hints:hintView(round, playerId, room.settings, includeReceipt),
+      grants:round.grants ?? {reveal:0,check:0},
+      reviewEnabled:!!round.solutionRevealed,
+      ...(room.phase==="finished" && round.solutionRevealed &&
+        round.participants.includes(playerId) && !results.some(r=>r.playerId===playerId) ?
+        {reviewSolution:[...round.puzzle.solution].map(Number)} : {}),
       ...(room.phase === "running" || room.phase === "finished" ?
         {puzzle:publicPuzzle(round.puzzle)} : {})
     } : null
@@ -32,6 +37,16 @@ export function playerHints(round, playerId, settings) {
 }
 
 // Ordinary room snapshots contain only the requesting player's remaining quotas.
+export function grantHint(round, settings, kind) {
+  if (!["reveal","check"].includes(kind)) return false;
+  const states=round.participants.map(id=>[id,playerHints(round,id,settings)]);
+  if (states.some(([,state])=>!validHintLimit(state[kind]) || state[kind]>=999)) return false;
+  round.grants ??= {reveal:0,check:0};
+  round.grants[kind]++;
+  round.hints ??= {};
+  for (const [id,state] of states) round.hints[id]={...state,[kind]:state[kind]+1};
+  return true;
+}
 export function hintView(round, playerId, settings, includeReceipt = false) {
   const {reveal, check, last} = playerHints(round, playerId, settings);
   return {reveal, check, ...(includeReceipt && last ? {last} : {})};

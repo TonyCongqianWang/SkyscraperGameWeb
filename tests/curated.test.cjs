@@ -97,6 +97,6 @@ test("startup timeouts fall back locally and preserve shared-key retry", () => {
 });
 
 test("solution reveal is a synchronous toggle backed by Undo", () => {
-  assert.match(script, /if\(moves\[moves\.length-1\]\?\.type==="solution"\)\{\$\("undo"\)\.click\(\);return;\}/);
+  assert.match(script, /if\(showingSolution\(\)\)\{undoMove\(\);return;\}/);
   assert.match(script, /\$\("show-solution"\)\.textContent=moves\[moves\.length-1\]\?\.type==="solution"\?"Hide solution":"Show solution"/);
 });

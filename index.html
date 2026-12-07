@@ -267,7 +267,7 @@ function capturePuzzle(){
  history:history.map(state=>({grid:state.grid.map(row=>row.slice()),invalidCandidates:cloneInvalidCandidates(state.invalidCandidates)})),
  moves:moves.map(move=>({...move,checked:move.checked?new Set(move.checked):undefined})),
  lastMove,checked:new Set(checked),autoDomains,pencilMode,assistMode,deadEndDetection,redoHistory:structuredClone(redoHistory),wrongAssignments:new Map(wrongAssignments),manualCandidates:cloneManualCandidates(manualCandidates),invalidCandidates:cloneInvalidCandidates(invalidCandidates),
- isInfeasible,diagnostics:{empty:[...diagnostics.empty],clues:[...diagnostics.clues],missing:[...diagnostics.missing]},
+ isInfeasible,diagnostics:{...diagnostics,empty:[...diagnostics.empty],clues:[...diagnostics.clues],missing:[...diagnostics.missing]},
  stats:{...stats,elapsedCs:elapsedCentiseconds()},statsVisible:!$("statistics").hidden,
  solutionKnown,sourceNote:$("source-note").textContent,feedback,
  size:$("size").value,difficulty:$("difficulty").value,
@@ -624,7 +624,7 @@ function markSolutionMismatches(){
 function recordMove(move){redoHistory=[];history.push(snapshotState());moves.push(move);}
 function setCell(value){
  if(!gameCanPlay()||showingSolution()||mpCooldown)return false;
- if(isInfeasible)return undoRequired();
+ if(isInfeasible){undoRequired();return false;}
  if(!$("statistics").hidden)return;
  confirmLoad();
  if(selected<0)return setStatus("Select an empty cell first.");
@@ -784,11 +784,13 @@ function renderAssistOptions(){
 function selectAssist(mode){
  if(!["off","light","full"].includes(mode)||(!emptyPlayerGrid()&&((mode==="off")!==(assistMode==="off"))))return;
  if(mode!==assistMode){
+  const crossesOff=(mode==="off")!==(assistMode==="off");
+  if(crossesOff){history=[];moves=[];redoHistory=[];lastMove=-1;invalidCandidates=new Map();checked.clear();wrongAssignments=new Map();}
   assistMode=mode;autoDomains=mode==="full";
   if(autoDomains){pencilMode=false;}
   if(mode!=="off"){deadEndDetection=true;if(!stats.frozen)stats.domainAssist=true;}
   else invalidCandidates=new Map();
-  redoHistory=[];isInfeasible=evaluateState();
+  isInfeasible=evaluateState();
   render();
  }
  renderAssistOptions();

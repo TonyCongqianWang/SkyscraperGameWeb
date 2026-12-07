@@ -45,6 +45,12 @@ function mpStatus(text){
 function mpSend(m){if(mpSocket?.readyState!==1)return false;mpSocket.send(JSON.stringify(m));return true;}
 function mpResult(s=mpState){return s?.round?.results.find(x=>x.playerId===s.you);}
 function mpCanPlay(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.participants.includes(mpState.you)&&!mpResult()&&!mpPending&&!mpHintPending;}
+function mpCanReviewSolution(){return mpState?.phase==="finished"&&mpState.round?.id===mpRoundId&&!!mpState.round.reviewSolution&&!mpResult()&&solutionKnown;}
+function mpRenderReview(){
+ const available=mpCanReviewSolution();
+ $("show-solution").hidden=!available;
+ document.querySelector(".history-actions").hidden=available;
+}
 const mpModeFor=settings=>settings?.domainAssist??(settings?.autoDomains?"full":"off");
 const mpDetectDeadEnds=settings=>mpModeFor(settings)!=="off"||settings?.deadEndDetection!==false;
 
@@ -58,7 +64,7 @@ function mpHintAvailable(kind){
  // Derive usage instead of maintaining a second client-side counter.
 function mpHintUses(kind){
  const remaining=mpState?.round?.hints?.[kind];
- const allowed=mpState?.settings?.[kind==="reveal"?"reveals":"checks"]??0;
+ const allowed=(mpState?.settings?.[kind==="reveal"?"reveals":"checks"]??0)+(mpState?.round?.grants?.[kind]??0);
  return remaining===undefined?0:Math.max(0,allowed-remaining);
 }
 function mpRenderHints(){
@@ -132,8 +138,8 @@ function mpSubmit(){
  if(!mpSend({type:"submit",roundId:mpRoundId,grid:grid.flat()})){mpPending=false;render();}
 }
 function mpSave(){
- if(!mpRoundId||!grid.length)return;
- mpPut(mpKey()+".board",JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),redo:redoHistory.map(h=>({state:{grid:h.state.grid,invalid:[...h.state.invalidCandidates].map(([i,v])=>[i,[...v]])},move:h.move,lastMove:h.lastMove,checked:[...h.checked]})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...wrongAssignments]}));
+ if(!mpRoundId||!grid.length||showingSolution())return;
+ mpPut(mpKey()+".board",JSON.stringify({id:mpRoundId,grid,manual:[...manualCandidates].map(([i,v])=>[i,[...v]]),invalid:[...invalidCandidates].map(([i,v])=>[i,[...v]]),history:history.map(h=>({grid:h.grid,invalid:[...h.invalidCandidates].map(([i,v])=>[i,[...v]])})),redo:redoHistory.filter(h=>h.move.type!=="solution").map(h=>({state:{grid:h.state.grid,invalid:[...h.state.invalidCandidates].map(([i,v])=>[i,[...v]])},move:h.move,lastMove:h.lastMove,checked:[...h.checked]})),moves,lastMove,selected,undos:stats.undos,deadEnds:stats.deadEnds,pencilMode,hintSeen:mpHintSeen,wrong:[...wrongAssignments]}));
 }
 function mpRestore(){
  try{
@@ -245,6 +251,11 @@ function mpRenderRoom(){
  mpRenderSettings();
  $("mp-end").hidden=!host||s.phase!=="running";$("mp-end").disabled=!mpConnected;
  $("mp-next").hidden=!host||s.phase!=="finished";$("mp-next").disabled=!mpConnected;
+ $("mp-grants").hidden=!host||s.phase!=="running";
+ for(const kind of ["check","reveal"])$("mp-grant-"+kind).disabled=!mpConnected;
+ $("mp-review").hidden=!host||s.phase!=="finished"||s.round?.results.length===s.round?.participants.length;
+ $("mp-review").disabled=!mpConnected||!!s.round?.reviewEnabled;
+ $("mp-review").textContent=s.round?.reviewEnabled?"Solution review enabled":"Allow solution review";
  $("mp-players").replaceChildren(...s.players.map(p=>mpPlayerRow(p,s)));
  const round=s.round;$("mp-ranking").hidden=!round;
  if(round){
@@ -278,6 +289,11 @@ function mpOnState(s){
   mpRoundId=null;mpPending=false;mpRejected=false;$("mp-game").hidden=true;
  }else if(s.round?.puzzle&&s.round.id!==mpRoundId)mpApply(s);
  if(s.round?.id===mpRoundId&&s.round?.puzzle)mpApplyHint(s.round.hints?.last);
+ const gainedReview=!!s.round?.reviewSolution&&!solutionKnown&&s.round.id===mpRoundId;
+ if(gainedReview){
+  solution=Array.from({length:n},(_,r)=>s.round.reviewSolution.slice(r*n,(r+1)*n));
+  solutionKnown=true;
+ }
  const result=mpResult(s);
  if(result){
   mpPending=false;stats.elapsedCs=Math.floor(result.elapsedMs/10);stats.frozen=true;
@@ -289,7 +305,7 @@ function mpOnState(s){
  }
  else if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
  if(!$("mp-game").hidden){
-  if(wasPlayable!==mpCanPlay())render();
+  if(wasPlayable!==mpCanPlay()||gainedReview)render();
   else mpRenderHints();
  }
  mpRenderRoom();
@@ -359,6 +375,8 @@ function mpStartup(){
  };
  $("mp-start").onclick=()=>mpSend({type:"start",settings:mpSettings()});
  $("mp-end").onclick=()=>mpSend({type:"end"});$("mp-next").onclick=()=>mpSend({type:"next"});
+ $("mp-review").onclick=()=>mpSend({type:"reveal-solution",roundId:mpRoundId});
+ for(const kind of ["check","reveal"])$("mp-grant-"+kind).onclick=()=>mpSend({type:"grant",roundId:mpRoundId,kind});
  $("mp-invite").onclick=async()=>{const u=new URL(location.href);u.searchParams.set("room",mpRoom);try{await navigator.clipboard.writeText(u.href);mpStatus("Invite copied.");}catch{mpStatus("Share this URL: "+u.href);}};
  $("mp-leave").onclick=()=>{
   mpSave();

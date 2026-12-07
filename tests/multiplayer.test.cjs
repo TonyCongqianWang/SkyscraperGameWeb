@@ -76,3 +76,21 @@ test("hint limits, private receipts, and independent player budgets",async()=>{
  assert.equal(viewA.round.puzzle.solution,undefined);
  assert.equal(consumeHint(round,"b",{}, {kind:"reveal",index:1}),null);
 });
+
+test("host grant updates all player balances without changing lobby allowance",async()=>{
+ const {grantHint,consumeHint,roomView}=await import("../cloudflare/validation.mjs");
+ const settings={reveals:1,checks:1},round={participants:["a","b"],puzzle:{size:4,solution:"1234234134124123",givens:"0000000000000000",clues:"0000000000000000"},results:[],hints:{}};
+ round.hints.a=consumeHint(round,"a",settings,{kind:"check",index:0,value:2});
+ assert.equal(grantHint(round,settings,"check"),true);
+ assert.equal(round.hints.a.check,1);assert.equal(round.hints.b.check,2);
+ assert.equal(round.hints.a.last.correct,false);assert.equal(settings.checks,1);
+ assert.equal(grantHint(round,settings,"reveal"),true);
+ assert.equal(round.hints.a.reveal,2);assert.equal(round.hints.b.reveal,2);
+ assert.equal(grantHint(round,settings,"invalid"),false);
+ const room={host:"a",settings,players:[{id:"a",name:"A"},{id:"b",name:"B"}],phase:"running",round};
+ round.solutionRevealed=true;
+ assert.equal(roomView(room,"b",new Set(),0).round.reviewSolution,undefined);
+ room.phase="finished";round.results.push({playerId:"a",finishedAt:1});
+ assert.equal(roomView(room,"a",new Set(),0).round.reviewSolution,undefined);
+ assert.deepEqual(roomView(room,"b",new Set(),0).round.reviewSolution,[...round.puzzle.solution].map(Number));
+});

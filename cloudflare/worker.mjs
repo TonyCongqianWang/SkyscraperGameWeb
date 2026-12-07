@@ -1,6 +1,6 @@
 import {DurableObject} from "cloudflare:workers";
 import {handleApi, LEVELS, json} from "./api.mjs";
-import {matchesSolution, roomView, validHintLimit, consumeHint, hintView} from "./validation.mjs";
+import {matchesSolution, roomView, validHintLimit, consumeHint, hintView, grantHint} from "./validation.mjs";
 
 const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
@@ -255,6 +255,19 @@ export class GameRoom extends DurableObject {
         round.results.push({playerId, name: player.name, finishedAt: receivedAt,
           elapsedMs: receivedAt - round.startAt});
         if (round.results.length === round.participants.length) this.finish(room);
+        break;
+      }
+      case "grant": {
+        if (!host || !round || message.roundId!==round.id || room.phase!=="running" ||
+            receivedAt>=room.deadline || !grantHint(round,room.settings,message.kind))
+          throw new RoomError("Hint grant unavailable");
+        break;
+      }
+      case "reveal-solution": {
+        if (!host || !round || message.roundId!==round.id || room.phase!=="finished" ||
+            round.results.length===round.participants.length)
+          throw new RoomError("Solution reveal unavailable");
+        round.solutionRevealed=true;
         break;
       }
       case "end":

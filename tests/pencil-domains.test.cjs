@@ -70,7 +70,7 @@ test('manual note snapshots are independently cloned for Undo Load', () => {
 
 test('pencil entry stays outside placement/undo history', () => {
   const cell=sourceBetween('function setCell(value)', '\nfunction showSolution()');
-  assert.ok(cell.indexOf('togglePencilMark(selected,value)') < cell.indexOf('history.push(snapshotState())'));
+  assert.ok(cell.indexOf('togglePencilMark(selected,value)') < cell.indexOf('recordMove({index:selected,value})'));
   assert.match(cell,/if\(!autoDomains&&pencilMode\)/);
   assert.match(cell,/render\(\);setStatus\(added\?"Pencil mark added\."/);
   assert.doesNotMatch(sourceBetween('function snapshotState()', '\nfunction puzzleText()'), /manualCandidates/);
@@ -78,12 +78,12 @@ test('pencil entry stays outside placement/undo history', () => {
 
 test('auto domains forces pen and disables pencil toggle', () => {
   assert.match(html, /id="pencil" aria-pressed="false"/);
-  assert.match(html, /id="domains" aria-pressed="false"/);
+  assert.match(html, /id="domains" aria-haspopup="dialog"/);
   assert.doesNotMatch(html,/id="check"/);
   assert.match(script,/if\(autoDomains\)\{pencilMode=false;/);
-  assert.match(script,/\(id==="pencil"&&autoDomains\)/);
-  assert.match(script,/btn\.disabled=\(autoDomains\|\|!pencilMode\)&&!isValid\(r,c,v\)/);
-  assert.match(script,/\(\(autoDomains\|\|!pencilMode\)&&!isValid\(r,c,v\)\)/);
+  assert.match(script,/const pencilLocked=\(\)=>autoDomains\|\|isInfeasible\|\|!!mpCooldown/);
+  assert.match(script,/updateNumberButton\(btn,v\)/);
+  assert.match(script,/assistMode==="full"&&!isValid\(r,c,value\)/);
 });
 
 test('new puzzles clear pencil notes while ordinary Undo does not', () => {
@@ -127,15 +127,15 @@ test('U only triggers Undo on a quick key release, not keydown or hold', () => {
 
 test('short U press undoes once; held U and lost focus cancel', () => {
   const helper=sourceBetween('document.addEventListener("keydown"', '\nupdateAvailability();beginStartup();');
-  assert.doesNotMatch(helper, /e\.repeat/);
+  assert.match(helper, /!e\.repeat\|\|assistMode!=="light"/);
   // The key is only recorded on keydown; it is consumed and cleared on keyup.
   assert.match(helper, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
   assert.match(helper, /const pressedAt=undoKeyDownAt;undoKeyDownAt=null/);
   assert.match(helper, /if\(performance\.now\(\)-pressedAt<250/);
 });
 
-test('Domains toggle labels the currently active mode', () => {
-  assert.match(html, /id="domains" aria-pressed="false">Domains: Manual<\/button>/);
-  assert.match(script, /\$\("domains"\)\.textContent=autoDomains\?"Domains: Auto":"Domains: Manual"/);
-  assert.match(script, /\$\("domains"\)\.setAttribute\("aria-pressed",String\(autoDomains\)\)/);
+test('Assist button labels the active level and opens a dialog', () => {
+  assert.match(html, /id="domains" aria-haspopup="dialog">Assist: Light<\/button>/);
+  assert.match(script, /\$\("domains"\)\.textContent="Assist: "\+assistMode/);
+  assert.match(script, /\$\("assist-dialog"\)\.showModal\(\)/);
 });

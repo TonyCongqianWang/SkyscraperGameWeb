@@ -161,7 +161,7 @@
 #mp-clock:empty { display:none }
 
 #mp-original[hidden], #mp-game[hidden], #mp-ranking[hidden], #mp-panel [hidden],
-#mp-join[hidden], #mp-room[hidden], #show-solution, #domains, #pencil[hidden], #puzzle-id { display:none!important }
+#mp-join[hidden], #mp-room[hidden], #show-solution[hidden], #domains, #pencil[hidden], #puzzle-id { display:none!important }
 
 @media (max-width:620px) {
   #mp-game[hidden] ~ .mp-sidebar .mp-room-body { grid-template-columns:1fr }
@@ -180,3 +180,5 @@
 .mp-hint-field input[type=range] {padding:0;margin:0;height:26px;accent-color:#99651e}
 .mp-hint-field input[type=text] {min-width:0;padding:5px;text-align:center;background:#fffaf0;border-color:#c9ac7d;font-variant-numeric:tabular-nums}
 .mp-hint-note {font-size:11px}
+
+.mp-grants{display:grid;gap:4px;font-size:12px;font-weight:600}.mp-grants>div{display:flex;gap:6px}.mp-grants button{flex:1;padding:6px;border:1px solid #bb995c;border-radius:8px;background:#f0dfb9;cursor:pointer;font:inherit}.mp-grants button:disabled{opacity:.5;cursor:default}

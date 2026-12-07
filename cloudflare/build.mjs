@@ -43,9 +43,10 @@ patch('$("stat-domains").textContent=stats.domainAssist?"Yes":"No";',
 
 // Both documents use the same assist, input, history, and feedback engine.
 patch("function gameCanPlay(){return true;}", "function gameCanPlay(){return mpCanPlay();}");
-patch("function canShowSolution(){return solutionKnown;}", "function canShowSolution(){return false;}");
+patch("function canShowSolution(){return solutionKnown;}", "function canShowSolution(){return mpCanReviewSolution();}");
 patch('function refreshInput(){', 'function refreshInput(){mpRenderHints();');
 patch('function render(){', 'function render(){mpRenderHints();');
+patch('$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;\n}', '$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;mpRenderReview();\n}');
 patch('$("domains").onclick=()=>{', '$("domains").onclick=()=>{return;');
 patch("updateAvailability();beginStartup();", () => client + "\nmpStartup();");
 
