@@ -229,13 +229,14 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
  if(isInfeasible)undoRequired();
  else setStatus("Round started. Solve your own board!");
 }
-const mpDifficultyLabel=key=>LEVELS.find(([id])=>id===key)?.[1]||key;
+let mpLevels=LEVELS;
+const mpDifficultyLabel=key=>mpLevels.find(([id])=>id===key)?.[1]||key;
 
 function mpSettings(){
  const domainAssist=$("mp-domain-assist").querySelector("input:checked").value;
  return {
   size:Number($("mp-size").value),
-  difficulty:LEVELS[Number($("mp-difficulty").value)][0],
+  difficulty:mpLevels[Number($("mp-difficulty").value)][0],
   domainAssist,
   deadEndDetection:domainAssist!=="off"||mpSwitchOn("mp-dead-ends"),
   reveals:mpHintLimit($("mp-reveals").value),checks:mpHintLimit($("mp-checks").value),
@@ -276,7 +277,8 @@ function mpRenderSettings(){
  $("mp-size").disabled=!editable||!ready;
  $("mp-size").setAttribute("aria-valuetext",size+" by "+size);
  $("mp-size-out").textContent=sizeLabel;
- $("mp-difficulty").value=String(LEVELS.findIndex(([id])=>id===difficulty));
+ $("mp-difficulty").max=String(mpLevels.length-1);
+ $("mp-difficulty").value=String(mpLevels.findIndex(([id])=>id===difficulty));
  $("mp-difficulty").disabled=!editable||!ready;
  $("mp-difficulty").setAttribute("aria-valuetext",difficultyLabel);
  $("mp-difficulty-out").textContent=difficultyLabel;
@@ -515,6 +517,7 @@ function mpStartup(){
   if(saved?.name){$("mp-name").value=saved.name;mpJoin(false);}
  }
  fetch("/api/puzzles",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
+  mpLevels=data.version==="v2"?V2_LEVELS:LEVELS;
   mpCategories=new Set(data.categories.map(c=>c.size+":"+c.difficulty));
   if(mpState)mpRenderSettings();
  }).catch(()=>{

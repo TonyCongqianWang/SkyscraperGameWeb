@@ -34,9 +34,9 @@ function localWrangler(state, ...args) {
   });
 }
 
-async function startWorker(state) {
+async function startWorker(state, ...args) {
   const worker = spawn(process.execPath, [wrangler, "dev", "--port", "0", "--inspector-port", "0",
-    "--local", "--persist-to", state], {
+    "--local", "--persist-to", state, ...args], {
     cwd: root, env: {...process.env, CI: "true", WRANGLER_LOG_PATH: state + "/logs"}, detached: true
   });
   const exited = once(worker, "exit");
@@ -730,4 +730,29 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.ok(!(await (await fetch(worker.url + "/multiplayer.html")).text()).includes(canonical));
   });
   assert.doesNotMatch(worker.logs(), /Room operation failed|API failure/);
+});
+
+test("v2 multiplayer uses its private table and supports Extreme+++++", {timeout: 30000}, async t => {
+  const state = await mkdtemp(join(tmpdir(), "skyscraper-v2-test-"));
+  let worker, host;
+  t.after(async () => {
+    host?.close();
+    await worker?.stop();
+    await rm(state, {recursive: true, force: true});
+  });
+  localWrangler(state, "d1", "migrations", "apply", "DB");
+  localWrangler(state, "d1", "execute", "DB", "--command",
+    `INSERT INTO puzzles VALUES ('legacy',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}');
+     INSERT INTO puzzles_v2 VALUES ('private',4,'extreme_5plus','${puzzle.clues}','${puzzle.givens}','${canonical}');`);
+  worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v2");
+  assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
+    {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
+  host = await client(worker.url, code(), "Host", true);
+  await host.read(phase("lobby"));
+  host.send({type: "settings", settings: {...settings, difficulty: "extreme_plus"}});
+  await host.read(failed("Invalid round settings"));
+  host.send({type: "start", settings: {...settings, difficulty: "extreme_5plus"}});
+  const started = await host.read(phase("running"));
+  assert.equal(started.settings.difficulty, "extreme_5plus");
+  verifyPublic(host.messages, host.token);
 });

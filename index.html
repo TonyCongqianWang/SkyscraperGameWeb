@@ -447,12 +447,14 @@ function puzzleText(){return '"'+clues.join(" ")+'" "'+flatten(initial)+'"'}
 function setStatus(t){feedback=t;$("status").textContent=t;$("status").classList.toggle("error",isInfeasible||/contradiction|infeasible|invalid puzzle/i.test(t))}
 const API_URL="https://tonycongqianwang.github.io/SkyscraperSolver/assets/puzzles/puzzles.js";
 const LEVELS=[["very_easy","Very easy"],["easy","Easy"],["medium","Medium"],["hard","Hard"],["very_hard","Very hard"],["extreme","Extreme"],["extreme_plus","Extreme+"],["extreme_plus_plus","Extreme++"]];
-const bankQuery=new URL(window.location.href).searchParams;
-const bankVersion=bankQuery.get("bank")==="v2"||bankQuery.get("puzzle")?.startsWith("v2:")?"v2":"v1";
-const bankLevels=bankVersion==="v2"?[
+const V2_LEVELS=[
  ...LEVELS.slice(0,6),
  ...Array.from({length:5},(_,i)=>[`extreme_${i+1}plus`,"Extreme"+"+".repeat(i+1)])
-]:LEVELS;
+];
+const bankQuery=new URL(window.location.href).searchParams;
+const sharedBank=/^(v[12]):/.exec(bankQuery.get("puzzle")??"")?.[1];
+const bankVersion=sharedBank??(bankQuery.get("bank")==="v1"?"v1":"v2");
+const bankLevels=bankVersion==="v2"?V2_LEVELS:LEVELS;
 let curatedApi=null,metadata=null,requestId=0,solutionKnown=false,pendingPuzzleId=null;
 function setPuzzleIdentity(id,{preserveUrl=false}={}){
  $("puzzle-id").hidden=!id;

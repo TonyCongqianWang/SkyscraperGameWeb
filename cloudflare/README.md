@@ -42,32 +42,32 @@ missing databases with `npx wrangler d1 create skyscraper-puzzles` and
 in `wrangler.jsonc` and keep the Preview ID in
 `cloudflare/wrangler.preview-d1.jsonc` in sync. The two IDs should differ.
 
-Hydrate `puzzle_bank/curated/v1/size_*.json` in a SkyscraperSolver checkout.
-Run `git lfs pull` there if these are Git LFS pointers. Export up to 100
-puzzles per size and difficulty to the ignored private directory.
+The multiplayer Preview uses the private v2 bank. Use the private split
+`multiplayer.jsonl.gz` from the numbered SkyscraperSolver curation run.
+The importer samples up to 100 puzzles per size and difficulty by default
+and writes the seed into the ignored private directory.
 
 ```sh
-python3 cloudflare/import_puzzles.py ../SkyscraperSolver/puzzle_bank/curated/v1 \
-  --output cloudflare/private/puzzles.seed.sql --per-category 100
+python3 cloudflare/import_puzzles.py /path/to/private/multiplayer.jsonl.gz \
+  --output cloudflare/private/v2-preview.seed.sql --per-category 100
 ```
 
-Apply the schema and import first on Preview, then on production.
+Apply the schema and import on the separate Preview database.
 
 ```sh
 npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.preview-d1.jsonc
 npx wrangler d1 execute DB --remote --config cloudflare/wrangler.preview-d1.jsonc \
-  --file=cloudflare/private/puzzles.seed.sql
-npx wrangler d1 migrations apply DB --remote
-npx wrangler d1 execute DB --remote --file=cloudflare/private/puzzles.seed.sql
+  --file=cloudflare/private/v2-preview.seed.sql
 ```
 
-Imports sample deterministically and skip existing stable IDs. Use a new
-`curated_version` for corrected or replaced records. To switch entirely to a
-private bank, import its verified unique puzzles into a separate D1 database
-with the same schema and set the binding to that database. The importer
-validates each canonical grid against its clues and givens and relies on the
-source bank's uniqueness verification. The initial public bank already
-publishes its answers, so it is suitable for casual play.
+Imports sample deterministically and skip existing stable IDs. The importer
+validates sampled canonical grids against their clues and givens and relies
+on the source bank's uniqueness verification. To reseed the original v1
+table, the importer also accepts the staged v1 directory from SkyscraperSolver.
+
+Production multiplayer uses v1 by default. A future production v2 rollout
+requires applying the migration and importing the private seed in production
+before setting the top-level `PUZZLE_BANK_VERSION` variable to `v2`.
 
 ## Local testing and Preview
 
@@ -77,8 +77,8 @@ node --test tests/*.test.cjs
 npm run test:multiplayer
 node cloudflare/build.mjs
 npx wrangler d1 migrations apply DB --local
-npx wrangler d1 execute DB --local --file=cloudflare/private/puzzles.seed.sql
-npx wrangler dev
+npx wrangler d1 execute DB --local --file=cloudflare/private/v2-preview.seed.sql
+npx wrangler dev --var PUZZLE_BANK_VERSION:v2
 ```
 
 The integration suite creates its own local D1 and Durable Object storage and
@@ -88,7 +88,7 @@ runs protocol tests and independent desktop and mobile Playwright contexts.
 Use `node tests/screenshots.cjs` for the singleplayer layout regression checks.
 
 To deploy the local build to the existing Worker's isolated Preview, run
-`npx wrangler preview --name feat-cloudflare-multiplayer`. The Preview uses
+`npx wrangler preview --name curated-v2`. The Preview uses
 a separate D1 database and receives a separate Durable Object namespace.
 Use the URL Wrangler returns. Deploy production from `main` through Workers
 Builds after approval and after applying the production D1 migration.
