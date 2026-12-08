@@ -17,12 +17,19 @@ test("new published API and eight difficulty levels", () => {
   ]);
 });
 
-test("v2 training uses numbered tier keys with the same plus-sign labels", () => {
+test("v2 training is the default and uses numbered tier keys with plus-sign labels", () => {
   const block = script.match(/const LEVELS=[\s\S]*?\nlet curatedApi=/)?.[0];
   assert.ok(block);
-  const sandbox = vm.createContext({ URL, window: { location: { href: "https://example.org/game/?bank=v2" } } });
-  vm.runInContext(block.replace(/\nlet curatedApi=$/, "") + "\nglobalThis.levels=bankLevels;", sandbox);
-  assert.deepEqual(Array.from(sandbox.levels.slice(6), pair => Array.from(pair)), [
+  const bank = query => {
+    const sandbox = vm.createContext({ URL, window: { location: { href: "https://example.org/game/" + query } } });
+    vm.runInContext(block.replace(/\nlet curatedApi=$/, "") + "\nObject.assign(globalThis,{version:bankVersion, levels:bankLevels});", sandbox);
+    return sandbox;
+  };
+  assert.equal(bank("").version, "v2");
+  assert.equal(bank("?bank=v1").version, "v1");
+  assert.equal(bank("?bank=v2&puzzle=v1:7:extreme_plus:example").version, "v1");
+  assert.equal(bank("?bank=v1&puzzle=v2:9:extreme_5plus:example").version, "v2");
+  assert.deepEqual(Array.from(bank("").levels.slice(6), pair => Array.from(pair)), [
     ["extreme_1plus", "Extreme+"], ["extreme_2plus", "Extreme++"],
     ["extreme_3plus", "Extreme+++"], ["extreme_4plus", "Extreme++++"],
     ["extreme_5plus", "Extreme+++++"],

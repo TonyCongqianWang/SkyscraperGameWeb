@@ -229,13 +229,34 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
  if(isInfeasible)undoRequired();
  else setStatus("Round started. Solve your own board!");
 }
-const mpDifficultyLabel=key=>LEVELS.find(([id])=>id===key)?.[1]||key;
+let mpLevels=LEVELS;
+let mpBankRequest;
+const mpDifficultyLabel=key=>mpLevels.find(([id])=>id===key)?.[1]||key;
+
+function mpLoadBank(version){
+ if(mpBankRequest?.version===version)return;
+ const request={version};
+ mpBankRequest=request;
+ mpCategories=null;mpCategoryError=false;
+ mpLevels=version==="v2"?V2_LEVELS:LEVELS;
+ const url=version?"/api/puzzles?bank="+version:"/api/puzzles";
+ fetch(url,{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
+  if(mpBankRequest!==request)return;
+  mpLevels=data.version==="v2"?V2_LEVELS:LEVELS;
+  mpCategories=new Set(data.categories.map(c=>c.size+":"+c.difficulty));
+  if(mpState)mpRenderSettings();
+ }).catch(()=>{
+  if(mpBankRequest!==request)return;
+  mpCategoryError=true;
+  if(mpState)mpRenderSettings();
+ });
+}
 
 function mpSettings(){
  const domainAssist=$("mp-domain-assist").querySelector("input:checked").value;
  return {
   size:Number($("mp-size").value),
-  difficulty:LEVELS[Number($("mp-difficulty").value)][0],
+  difficulty:mpLevels[Number($("mp-difficulty").value)][0],
   domainAssist,
   deadEndDetection:domainAssist!=="off"||mpSwitchOn("mp-dead-ends"),
   reveals:mpHintLimit($("mp-reveals").value),checks:mpHintLimit($("mp-checks").value),
@@ -276,7 +297,8 @@ function mpRenderSettings(){
  $("mp-size").disabled=!editable||!ready;
  $("mp-size").setAttribute("aria-valuetext",size+" by "+size);
  $("mp-size-out").textContent=sizeLabel;
- $("mp-difficulty").value=String(LEVELS.findIndex(([id])=>id===difficulty));
+ $("mp-difficulty").max=String(mpLevels.length-1);
+ $("mp-difficulty").value=String(mpLevels.findIndex(([id])=>id===difficulty));
  $("mp-difficulty").disabled=!editable||!ready;
  $("mp-difficulty").setAttribute("aria-valuetext",difficultyLabel);
  $("mp-difficulty-out").textContent=difficultyLabel;
@@ -385,6 +407,7 @@ function mpOnState(s){
  if(s.host!==s.you)mpDraft=null;
  if(sameRound&&s.round?.puzzleIndex!==mpPuzzleIndex&&!mpResult(s))mpSave();
  mpState=s;mpOffset=s.serverNow-performance.now();
+ mpLoadBank(s.bankVersion??null);
  if(s.phase==="lobby"||s.phase==="countdown"){
   mpRoundId=null;mpPending=false;mpRejected=false;mpAdvancePending=false;$("mp-game").hidden=true;
  }else if(s.round?.puzzle&&(s.round.id!==mpRoundId||(!mpResult(s)&&s.round.puzzleIndex!==mpPuzzleIndex))){
@@ -422,7 +445,7 @@ function mpOpen(create=false){
  const gen=++mpGen;clearTimeout(mpRetry);clearInterval(mpPing);
  const url=new URL("/api/rooms/"+mpRoom+"/ws",location.href);url.protocol=location.protocol==="https:"?"wss:":"ws:";
  const ws=new WebSocket(url);mpSocket=ws;mpCreate=create;mpConnected=false;mpStatus("Connecting…");
- ws.onopen=()=>{if(gen!==mpGen)return;mpSend({type:"hello",token:mpToken,name:mpName,create});mpPing=setInterval(()=>{if(ws.readyState===1)ws.send("ping");},30000);};
+ ws.onopen=()=>{if(gen!==mpGen)return;mpSend({type:"hello",token:mpToken,name:mpName,create,bankAware:true});mpPing=setInterval(()=>{if(ws.readyState===1)ws.send("ping");},30000);};
  ws.onmessage=e=>{
   if(gen!==mpGen||e.data==="pong")return;
   let m;try{m=JSON.parse(e.data);}catch{return;}
@@ -495,7 +518,7 @@ function mpStartup(){
   mpSettingsChanged(true);
  };
  $("mp-start").onclick=()=>mpSend({type:"start",settings:mpSettings()});
- $("mp-end").onclick=()=>mpSend({type:"end"});$("mp-next").onclick=()=>mpSend({type:"next"});
+ $("mp-end").onclick=()=>mpSend({type:"end"});$("mp-next").onclick=()=>mpSend({type:"next",bankAware:true});
  $("mp-review").onclick=()=>mpSend({type:"reveal-solution",roundId:mpRoundId});
  for(const kind of ["check","reveal"])$("mp-grant-"+kind).onclick=()=>mpSend({type:"grant",roundId:mpRoundId,kind});
  $("mp-invite").onclick=async()=>{const u=new URL(location.href);u.searchParams.set("room",mpRoom);try{await navigator.clipboard.writeText(u.href);mpStatus("Invite copied.");}catch{mpStatus("Share this URL: "+u.href);}};
@@ -514,13 +537,6 @@ function mpStartup(){
   $("mp-code").value=code;let saved;try{saved=JSON.parse(mpGet("skyscraper.room."+code)||"null");}catch{}
   if(saved?.name){$("mp-name").value=saved.name;mpJoin(false);}
  }
- fetch("/api/puzzles",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
-  mpCategories=new Set(data.categories.map(c=>c.size+":"+c.difficulty));
-  if(mpState)mpRenderSettings();
- }).catch(()=>{
-  mpCategoryError=true;
-  if(mpState)mpRenderSettings();
- });
  setInterval(()=>{
   if(mpState?.phase==="countdown"&&mpConnected){const left=Math.max(0,Math.ceil((mpState.round.revealAt-mpNow())/1000));mpStatus(left?"Starting in "+left+"…":"Starting…");}
   $("mp-clock").textContent=mpState?.phase==="running"&&!mpResult()?"Time: "+formatTime(mpRoundElapsed()):"";

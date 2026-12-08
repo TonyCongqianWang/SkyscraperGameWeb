@@ -34,9 +34,9 @@ function localWrangler(state, ...args) {
   });
 }
 
-async function startWorker(state) {
+async function startWorker(state, ...args) {
   const worker = spawn(process.execPath, [wrangler, "dev", "--port", "0", "--inspector-port", "0",
-    "--local", "--persist-to", state], {
+    "--local", "--persist-to", state, ...args], {
     cwd: root, env: {...process.env, CI: "true", WRANGLER_LOG_PATH: state + "/logs"}, detached: true
   });
   const exited = once(worker, "exit");
@@ -70,7 +70,7 @@ async function client(base, room, name, create, token = randomUUID(), origin = b
   await once(socket, "open");
   socket.on("error", () => {});
   const send = message => socket.send(JSON.stringify(message));
-  send({type: "hello", token, name, create});
+  send({type: "hello", token, name, create, bankAware: true});
   return {
     token, socket, send, close: () => socket.terminate(), mark: () => messages.length,
     messages,
@@ -112,7 +112,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
        ('early',4,'hard','${puzzle.clues}','0000000000000000','${canonical}'),
        ('multi-a',4,'medium','${puzzle.clues}','${puzzle.givens}','${canonical}'),
        ('multi-b',4,'medium','${puzzle.clues}','0000000000000000','${canonical}')`);
-  worker = await startWorker(state);
+  worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v1");
 
   await t.test("room protocol, concurrent finishes, and recovery after runtime restart", async () => {
     const room = code();
@@ -218,7 +218,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     verifyPublic([...host.messages, ...rejoined.messages], host.token, guest.token);
     for (const c of clients) c.close();
     await worker.stop();
-    worker = await startWorker(state);
+    worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v1");
     const restored = await login(room, "Host", false, host.token);
     const restoredGuest = await login(room, "Guest", false, guest.token);
     const restoredRound = (await restored.read(phase("finished"))).round;
@@ -723,11 +723,77 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const landing = await (await fetch(worker.url)).text();
     assert.match(landing, /Play multiplayer/);
     for (const path of ["/cloudflare/worker.mjs", "/cloudflare/migrations/0001_puzzles.sql",
-      "/cloudflare/private/puzzles.seed.sql", "/wrangler.jsonc"]) {
+      "/cloudflare/migrations-v2/0001_puzzles.sql", "/cloudflare/private/puzzles.seed.sql",
+      "/cloudflare/private/v2-compact.seed.sql", "/wrangler.jsonc"]) {
       const response = await fetch(worker.url + path, {redirect: "manual"});
       assert.equal(response.status, 404, path);
     }
     assert.ok(!(await (await fetch(worker.url + "/multiplayer.html")).text()).includes(canonical));
   });
   assert.doesNotMatch(worker.logs(), /Room operation failed|API failure/);
+});
+
+test("v1 rooms resume across cutover and rematch with the packed v2 bank", {timeout: 55000}, async t => {
+  const state = await mkdtemp(join(tmpdir(), "skyscraper-v2-test-"));
+  let worker, host;
+  t.after(async () => {
+    host?.close();
+    await worker?.stop();
+    await rm(state, {recursive: true, force: true});
+  });
+  localWrangler(state, "d1", "migrations", "apply", "DB");
+  localWrangler(state, "d1", "execute", "DB", "--command",
+    `INSERT INTO puzzles VALUES ('legacy',4,'extreme_plus','${puzzle.clues}','${puzzle.givens}','${canonical}');`);
+  localWrangler(state, "d1", "migrations", "apply", "DB_V2");
+  localWrangler(state, "d1", "execute", "DB_V2", "--command",
+    `INSERT INTO puzzles_v2 VALUES
+       (4,'extreme_5plus',1,X'00000000000000000000000000000001',X'${puzzle.clues}${canonical}3f3d'),
+       (4,'extreme_5plus',2,X'00000000000000000000000000000002',X'${puzzle.clues}${canonical}0000');`);
+  worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v1");
+  const legacyRoom = code();
+  host = await client(worker.url, legacyRoom, "Host", true);
+  assert.equal((await host.read(phase("lobby"))).bankVersion, "v1");
+  host.send({type:"start", settings:{...settings, difficulty:"extreme_plus"}});
+  const before = await host.read(phase("running"));
+  const token = host.token;
+  host.close();
+  await worker.stop();
+
+  worker = await startWorker(state);
+  assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
+    {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
+  assert.deepEqual(await (await fetch(worker.url + "/api/puzzles?bank=v1")).json(),
+    {version: "v1", categories: [{size: 4, difficulty: "extreme_plus"}]});
+  const newHost = await client(worker.url, code(), "New Host", true);
+  try { assert.equal((await newHost.read(phase("lobby"))).bankVersion, "v2"); }
+  finally { newHost.close(); }
+
+  host = await client(worker.url, legacyRoom, "Host", false, token);
+  const resumed = await host.read(phase("running"));
+  assert.equal(resumed.bankVersion, "v1");
+  assert.equal(resumed.round.id, before.round.id);
+  assert.deepEqual(resumed.round.puzzle, before.round.puzzle);
+  host.send({type:"submit", roundId:resumed.round.id, grid:solution});
+  await host.read(phase("finished"));
+  host.send({type:"next"});
+  await host.read(failed("Refresh this page"));
+  host.send({type:"next", bankAware:true});
+  const lobby = await host.read(phase("lobby"));
+  assert.equal(lobby.bankVersion, "v2");
+  assert.equal(lobby.settings.difficulty, "medium");
+  host.send({type: "settings", settings: {...settings, difficulty: "extreme_plus"}});
+  await host.read(failed("Invalid round settings"));
+  host.send({type: "start", settings: {...settings, difficulty: "extreme_5plus", puzzleCount: 2}});
+  const started = await host.read(state => state.phase === "running" && state.round.id !== resumed.round.id);
+  assert.equal(started.settings.difficulty, "extreme_5plus");
+  assert.equal(started.round.puzzleCount, 2);
+  const roundId = started.round.id;
+  assert.equal(started.round.puzzle.clues.join(""), puzzle.clues);
+  verifyPublic(host.messages, host.token);
+  host.send({type:"submit", roundId, puzzleIndex:0, grid:solution});
+  await host.read(message => message.round?.completed === 1);
+  host.send({type:"advance", roundId, puzzleIndex:0});
+  const advanced = await host.read(message => message.round?.puzzleIndex === 1);
+  assert.deepEqual([started, advanced].map(message => message.round.puzzle.givens.join("")).sort(),
+    ["0000000000000000", puzzle.givens]);
 });

@@ -62,7 +62,7 @@ export function roomView(room, playerId, online, now, includeReceipt = false) {
   const finished=results.some(r=>r.playerId===playerId);
   const count=round?roundPuzzles(round).length:0;
   return {
-    type:"state", you:playerId, host:room.host, phase:room.phase,
+    type:"state", you:playerId, host:room.host, phase:room.phase, bankVersion:room.bankVersion,
     serverNow:now, settings:room.settings,
     players:room.players.filter(p=>!p.left).map(p=>({id:p.id,name:p.name,online:online.has(p.id)})),
     round:round ? {

@@ -23,13 +23,14 @@ Use these settings for the repository connection.
 | Root directory | Repository root (`/`) |
 | Build command | `node cloudflare/build.mjs` |
 | Deploy command | `npx wrangler deploy` |
-| Branch control → Enable Preview Builds | On when using the isolated Preview configuration |
+| Branch control → Enable Preview Builds | On |
 | Preview command | `npx wrangler preview` |
 
 Wrangler is pinned in the lockfile. Its custom build command generates the
 static files even when Workers Builds runs only the deploy or Preview
-command. The Preview configuration points to a separate D1 database and
-isolated room storage. Production deploys through the `main` branch.
+command. Preview and production read the same compact v2 puzzle database.
+Preview uses a separate v1 database and isolated room storage.
+Production deploys through the `main` branch.
 
 ## D1 setup and puzzle updates
 
@@ -37,37 +38,44 @@ Use Node.js 24 or later and run `npm ci` from the repository root. Authenticate
 with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
 Use `npx wrangler d1 list` to find the databases. On a new account, create
-missing databases with `npx wrangler d1 create skyscraper-puzzles` and
-`npx wrangler d1 create skyscraper-puzzles-preview`. Update the database IDs
-in `wrangler.jsonc` and keep the Preview ID in
-`cloudflare/wrangler.preview-d1.jsonc` in sync. The two IDs should differ.
+`skyscraper-puzzles` for v1 and `skyscraper-puzzles-v2-compact` for v2 with
+`npx wrangler d1 create`. Update the binding IDs in `wrangler.jsonc` and
+keep the v2 ID in `cloudflare/wrangler.v2-d1.jsonc` in sync.
 
-Hydrate `puzzle_bank/curated/v1/size_*.json` in a SkyscraperSolver checkout.
-Run `git lfs pull` there if these are Git LFS pointers. Export up to 100
-puzzles per size and difficulty to the ignored private directory.
-
-```sh
-python3 cloudflare/import_puzzles.py ../SkyscraperSolver/puzzle_bank/curated/v1 \
-  --output cloudflare/private/puzzles.seed.sql --per-category 100
-```
-
-Apply the schema and import first on Preview, then on production.
+The multiplayer Preview uses the private v2 bank. Use the private split
+`multiplayer.jsonl.gz` from the numbered SkyscraperSolver curation run.
+Use `--all` for the full import or `--per-category` for a test sample
+in a fresh database. Save the seed to the ignored private directory.
 
 ```sh
-npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.preview-d1.jsonc
-npx wrangler d1 execute DB --remote --config cloudflare/wrangler.preview-d1.jsonc \
-  --file=cloudflare/private/puzzles.seed.sql
-npx wrangler d1 migrations apply DB --remote
-npx wrangler d1 execute DB --remote --file=cloudflare/private/puzzles.seed.sql
+python3 cloudflare/import_puzzles.py /path/to/private/multiplayer.jsonl.gz \
+  --output cloudflare/private/v2-compact.seed.sql --all
 ```
 
-Imports sample deterministically and skip existing stable IDs. Use a new
-`curated_version` for corrected or replaced records. To switch entirely to a
-private bank, import its verified unique puzzles into a separate D1 database
-with the same schema and set the binding to that database. The importer
-validates each canonical grid against its clues and givens and relies on the
-source bank's uniqueness verification. The initial public bank already
-publishes its answers, so it is suitable for casual play.
+Apply the schema and import on the dedicated v2 database before binding a
+Preview to it. Each category has consecutive slots so the Worker can sample
+uniformly with indexed lookups. Build a fresh database when replacing the
+bank. A second import into the same table would collide with existing slots.
+
+```sh
+npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.v2-d1.jsonc
+npx wrangler d1 execute DB --remote --config cloudflare/wrangler.v2-d1.jsonc \
+  --file=cloudflare/private/v2-compact.seed.sql
+```
+
+The importer validates canonical grids against their clues and givens and
+relies on the source bank's uniqueness verification. V2 stores each ID as
+16 bytes. The puzzle payload packs two clue or solution digits per byte,
+followed by a bitmask of the given cells. The Worker reconstructs the
+givens from the solution when it loads a round. The importer also accepts
+the staged v1 directory from SkyscraperSolver to reseed the original v1 table.
+
+Production uses v2 for new rooms. The Worker retains the v1 binding while
+existing rooms finish. A room keeps its current bank through the end of its
+round and switches to the configured default when its host starts a rematch.
+Hosts using a page opened before the rollout may need to refresh before
+creating a v2 room or switching a room to the new bank. Room credentials
+survive the refresh.
 
 ## Local testing and Preview
 
@@ -76,9 +84,9 @@ npm ci
 node --test tests/*.test.cjs
 npm run test:multiplayer
 node cloudflare/build.mjs
-npx wrangler d1 migrations apply DB --local
-npx wrangler d1 execute DB --local --file=cloudflare/private/puzzles.seed.sql
-npx wrangler dev
+npx wrangler d1 migrations apply DB_V2 --local
+npx wrangler d1 execute DB_V2 --local --file=cloudflare/private/v2-compact.seed.sql
+npx wrangler dev --var PUZZLE_BANK_VERSION:v2
 ```
 
 The integration suite creates its own local D1 and Durable Object storage and
@@ -88,10 +96,9 @@ runs protocol tests and independent desktop and mobile Playwright contexts.
 Use `node tests/screenshots.cjs` for the singleplayer layout regression checks.
 
 To deploy the local build to the existing Worker's isolated Preview, run
-`npx wrangler preview --name feat-cloudflare-multiplayer`. The Preview uses
-a separate D1 database and receives a separate Durable Object namespace.
-Use the URL Wrangler returns. Deploy production from `main` through Workers
-Builds after approval and after applying the production D1 migration.
+`npx wrangler preview --name curated-v2`. Use the URL Wrangler returns.
+Preview receives a separate Durable Object namespace. Deploy production
+from `main` through Workers Builds after verifying the v2 database and Preview.
 
 ## Room behavior and free-tier usage
 
@@ -116,8 +123,9 @@ player identity cannot be recovered. A lobby or finished room expires after
 
 Socket upgrades and gameplay actions use Workers and Durable Object requests.
 Idle connections hibernate and heartbeat replies avoid waking the room.
-D1 uses indexed category probes on lobby entry and an indexed count/offset
-inside the selected category once per round. Results stay in the room.
+D1 checks category availability on lobby entry. For v2 rounds it reads the
+last slot in the category, then fetches the randomly selected slots by
+primary key. Results stay in the room.
 Static traffic bypasses Worker execution when an asset matches. Rate limits
 are per IP for API requests and per connection for gameplay messages.
 Distributed traffic can still consume account quotas. See the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
