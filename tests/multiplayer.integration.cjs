@@ -784,7 +784,7 @@ test("v1 rooms resume across cutover and rematch with the packed v2 bank", {time
   host.send({type: "settings", settings: {...settings, difficulty: "extreme_plus"}});
   await host.read(failed("Invalid round settings"));
   host.send({type: "start", settings: {...settings, difficulty: "extreme_5plus", puzzleCount: 2}});
-  const started = await host.read(phase("running"));
+  const started = await host.read(state => state.phase === "running" && state.round.id !== resumed.round.id);
   assert.equal(started.settings.difficulty, "extreme_5plus");
   assert.equal(started.round.puzzleCount, 2);
   const roundId = started.round.id;
