@@ -723,7 +723,8 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const landing = await (await fetch(worker.url)).text();
     assert.match(landing, /Play multiplayer/);
     for (const path of ["/cloudflare/worker.mjs", "/cloudflare/migrations/0001_puzzles.sql",
-      "/cloudflare/private/puzzles.seed.sql", "/wrangler.jsonc"]) {
+      "/cloudflare/migrations-v2/0001_puzzles.sql", "/cloudflare/private/puzzles.seed.sql",
+      "/cloudflare/private/v2-full.seed.sql", "/wrangler.jsonc"]) {
       const response = await fetch(worker.url + path, {redirect: "manual"});
       assert.equal(response.status, 404, path);
     }
@@ -741,9 +742,12 @@ test("v2 multiplayer uses its private table and supports Extreme+++++", {timeout
     await rm(state, {recursive: true, force: true});
   });
   localWrangler(state, "d1", "migrations", "apply", "DB");
+  localWrangler(state, "d1", "execute", "DB", "--file=cloudflare/migrations-v2/0001_puzzles.sql");
   localWrangler(state, "d1", "execute", "DB", "--command",
     `INSERT INTO puzzles VALUES ('legacy',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}');
-     INSERT INTO puzzles_v2 VALUES ('private',4,'extreme_5plus','${puzzle.clues}','${puzzle.givens}','${canonical}');`);
+     INSERT INTO puzzles_v2 VALUES
+       (4,'extreme_5plus',1,'private-1','${puzzle.clues}','${puzzle.givens}','${canonical}'),
+       (4,'extreme_5plus',2,'private-2','${puzzle.clues}','0000000000000000','${canonical}');`);
   worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v2");
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
     {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
@@ -751,8 +755,9 @@ test("v2 multiplayer uses its private table and supports Extreme+++++", {timeout
   await host.read(phase("lobby"));
   host.send({type: "settings", settings: {...settings, difficulty: "extreme_plus"}});
   await host.read(failed("Invalid round settings"));
-  host.send({type: "start", settings: {...settings, difficulty: "extreme_5plus"}});
+  host.send({type: "start", settings: {...settings, difficulty: "extreme_5plus", puzzleCount: 2}});
   const started = await host.read(phase("running"));
   assert.equal(started.settings.difficulty, "extreme_5plus");
+  assert.equal(started.round.puzzleCount, 2);
   verifyPublic(host.messages, host.token);
 });

@@ -365,18 +365,31 @@ export class GameRoom extends DurableObject {
 
   async startRound(room, ws) {
     const {size, difficulty} = room.settings;
-    const {table} = puzzleBank(this.env);
+    const {table, version} = puzzleBank(this.env);
+    // V2 slots are dense and start at one. The primary key can find the last slot directly.
+    const countExpression = version === "v2" ? "max(slot)" : "count(*)";
     const count = await this.env.DB.prepare(
-      `SELECT count(*) AS n FROM ${table} WHERE size=? AND difficulty=?`
+      `SELECT ${countExpression} AS n FROM ${table} WHERE size=? AND difficulty=?`
     ).bind(size, difficulty).first("n");
     const puzzleCount=room.settings.puzzleCount??1;
     if (!count) throw new RoomError("No puzzles for this size and difficulty");
     if(count<puzzleCount)throw new RoomError("Not enough distinct puzzles for this round");
     const offsets=new Set();
     while(offsets.size<puzzleCount)offsets.add(Math.floor(Math.random()*count));
-    const puzzles=await Promise.all([...offsets].map(offset=>this.env.DB.prepare(
-      `SELECT size,difficulty,clues,givens,solution FROM ${table} WHERE size=? AND difficulty=? ORDER BY id LIMIT 1 OFFSET ?`
-    ).bind(size,difficulty,offset).first()));
+    let puzzles;
+    if (version === "v2") {
+      const slots = [...offsets].map(offset => offset + 1);
+      const placeholders = slots.map(() => "?").join(",");
+      const {results} = await this.env.DB.prepare(
+        `SELECT slot,size,difficulty,clues,givens,solution FROM ${table} WHERE size=? AND difficulty=? AND slot IN (${placeholders})`
+      ).bind(size, difficulty, ...slots).all();
+      const bySlot = new Map(results.map(({slot, ...puzzle}) => [slot, puzzle]));
+      puzzles = slots.map(slot => bySlot.get(slot));
+    } else {
+      puzzles = await Promise.all([...offsets].map(offset => this.env.DB.prepare(
+        `SELECT size,difficulty,clues,givens,solution FROM ${table} WHERE size=? AND difficulty=? ORDER BY id LIMIT 1 OFFSET ?`
+      ).bind(size, difficulty, offset).first()));
+    }
     if(puzzles.some(p=>!p))throw new RoomError("Puzzle bank changed; try again");
 
     const online = this.online();

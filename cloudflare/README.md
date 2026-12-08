@@ -37,37 +37,38 @@ Use Node.js 24 or later and run `npm ci` from the repository root. Authenticate
 with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
 Use `npx wrangler d1 list` to find the databases. On a new account, create
-missing databases with `npx wrangler d1 create skyscraper-puzzles` and
-`npx wrangler d1 create skyscraper-puzzles-preview`. Update the database IDs
-in `wrangler.jsonc` and keep the Preview ID in
-`cloudflare/wrangler.preview-d1.jsonc` in sync. The two IDs should differ.
+`skyscraper-puzzles` for v1 and `skyscraper-puzzles-v2` for v2 with
+`npx wrangler d1 create`. Update the binding IDs in `wrangler.jsonc` and
+keep the v2 ID in `cloudflare/wrangler.v2-d1.jsonc` in sync.
 
 The multiplayer Preview uses the private v2 bank. Use the private split
 `multiplayer.jsonl.gz` from the numbered SkyscraperSolver curation run.
-The importer samples up to 100 puzzles per size and difficulty by default
-and writes the seed into the ignored private directory.
+Use `--all` for the full import or `--per-category` for a test sample
+in a fresh database. Save the seed to the ignored private directory.
 
 ```sh
 python3 cloudflare/import_puzzles.py /path/to/private/multiplayer.jsonl.gz \
-  --output cloudflare/private/v2-preview.seed.sql --per-category 100
+  --output cloudflare/private/v2-full.seed.sql --all
 ```
 
-Apply the schema and import on the separate Preview database.
+Apply the schema and import on the dedicated v2 database before binding a
+Preview to it. Each category has consecutive slots so the Worker can sample
+uniformly with indexed lookups. Build a fresh database when replacing the
+bank. A second import into the same table would collide with existing slots.
 
 ```sh
-npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.preview-d1.jsonc
-npx wrangler d1 execute DB --remote --config cloudflare/wrangler.preview-d1.jsonc \
-  --file=cloudflare/private/v2-preview.seed.sql
+npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.v2-d1.jsonc
+npx wrangler d1 execute DB --remote --config cloudflare/wrangler.v2-d1.jsonc \
+  --file=cloudflare/private/v2-full.seed.sql
 ```
 
-Imports sample deterministically and skip existing stable IDs. The importer
-validates sampled canonical grids against their clues and givens and relies
-on the source bank's uniqueness verification. To reseed the original v1
-table, the importer also accepts the staged v1 directory from SkyscraperSolver.
+The importer validates canonical grids against their clues and givens and
+relies on the source bank's uniqueness verification. It also accepts the
+staged v1 directory from SkyscraperSolver to reseed the original v1 table.
 
-Production multiplayer uses v1 by default. A future production v2 rollout
-requires applying the migration and importing the private seed in production
-before setting the top-level `PUZZLE_BANK_VERSION` variable to `v2`.
+Production multiplayer uses v1 by default. Activating v2 is a separate
+rollout that changes the production binding and `PUZZLE_BANK_VERSION` only
+after the v2 database and Preview have been verified.
 
 ## Local testing and Preview
 
@@ -76,8 +77,8 @@ npm ci
 node --test tests/*.test.cjs
 npm run test:multiplayer
 node cloudflare/build.mjs
-npx wrangler d1 migrations apply DB --local
-npx wrangler d1 execute DB --local --file=cloudflare/private/v2-preview.seed.sql
+npx wrangler d1 execute DB --local --file=cloudflare/migrations-v2/0001_puzzles.sql
+npx wrangler d1 execute DB --local --file=cloudflare/private/v2-full.seed.sql
 npx wrangler dev --var PUZZLE_BANK_VERSION:v2
 ```
 
@@ -116,8 +117,9 @@ player identity cannot be recovered. A lobby or finished room expires after
 
 Socket upgrades and gameplay actions use Workers and Durable Object requests.
 Idle connections hibernate and heartbeat replies avoid waking the room.
-D1 uses indexed category probes on lobby entry and an indexed count/offset
-inside the selected category once per round. Results stay in the room.
+D1 checks category availability on lobby entry. For v2 rounds it reads the
+last slot in the category, then fetches the randomly selected slots by
+primary key. Results stay in the room.
 Static traffic bypasses Worker execution when an asset matches. Rate limits
 are per IP for API requests and per connection for gameplay messages.
 Distributed traffic can still consume account quotas. See the [Workers limits](https://developers.cloudflare.com/workers/platform/limits/),

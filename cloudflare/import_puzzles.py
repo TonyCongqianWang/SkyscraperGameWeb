@@ -4,14 +4,18 @@ Never commit the generated SQL or private input bank. Uniqueness is inherited
 from the source curated bank; this script checks the canonical solution itself.
 """
 import argparse
+from collections import Counter
 import gzip
+from itertools import islice
 import json
 import random
+import re
 from pathlib import Path
 
 BASE_LEVELS = ("very_easy", "easy", "medium", "hard", "very_hard", "extreme")
 V1_LEVELS = BASE_LEVELS + ("extreme_plus", "extreme_plus_plus")
 V2_LEVELS = BASE_LEVELS + tuple(f"extreme_{i}plus" for i in range(1, 6))
+V2_ID = re.compile(r"v2:[0-9a-f]{32}")
 
 def visible(line):
     top = count = 0
@@ -61,58 +65,87 @@ def v1_sample(directory, limit, rng):
                 except (KeyError, TypeError, ValueError) as error:
                     raise ValueError(f"{path}: {level}: {puzzle.get('id', '(missing ID)')}: {error}") from error
 
-def v2_sample(path, limit, rng):
-    # Reservoir sampling keeps each category uniform without buffering the full bank.
-    samples = {}
-    seen = {}
+def v2_puzzles(path):
     with gzip.open(path, "rt", encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
             puzzle = json.loads(line)
             size, level = puzzle["size"], puzzle["difficulty"]
             if type(size) is not int or size not in range(4, 10) or level not in V2_LEVELS:
                 raise ValueError(f"{path}:{line_number}: invalid v2 category")
-            category = size, level
-            pool = samples.setdefault(category, [])
-            count = seen[category] = seen.get(category, 0) + 1
-            if len(pool) < limit:
-                pool.append(puzzle)
-            else:
-                index = rng.randrange(count)
-                if index < limit:
-                    pool[index] = puzzle
-    for (size, level), pool in sorted(samples.items()):
-        for puzzle in pool:
-            yield record(puzzle, size, level, "v2")
+            yield puzzle
+
+def v2_sample(puzzles, limit, rng):
+    # Reservoir sampling keeps the sample uniform within each category.
+    samples = {}
+    seen = Counter()
+    for puzzle in puzzles:
+        category = puzzle["size"], puzzle["difficulty"]
+        pool = samples.setdefault(category, [])
+        seen[category] += 1
+        if len(pool) < limit:
+            pool.append(puzzle)
+        else:
+            index = rng.randrange(seen[category])
+            if index < limit:
+                pool[index] = puzzle
+    for pool in samples.values():
+        yield from pool
+
+def v2_records(puzzles):
+    slots = Counter()
+    ids = set()
+    for puzzle in puzzles:
+        size, level, puzzle_id = puzzle["size"], puzzle["difficulty"], puzzle["id"]
+        if not isinstance(puzzle_id, str) or not V2_ID.fullmatch(puzzle_id) or puzzle_id in ids:
+            raise ValueError(f"Invalid or duplicate v2 puzzle ID: {puzzle_id}")
+        ids.add(puzzle_id)
+        slots[size, level] += 1
+        _, _, _, clues, givens, solution = record(puzzle, size, level, "v2")
+        yield (size, level, slots[size, level], puzzle_id, clues, givens, solution)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bank", type=Path, help="Staged v1 directory or private v2 multiplayer.jsonl.gz")
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--per-category", type=int, default=100)
+    sample = parser.add_mutually_exclusive_group()
+    sample.add_argument("--per-category", type=int, default=100)
+    sample.add_argument("--all", action="store_true", help="Export the entire private v2 bank")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if args.per_category < 1:
         parser.error("--per-category must be positive")
     rng = random.Random(args.seed)
     if args.bank.is_dir():
-        table = "puzzles"
+        if args.all:
+            parser.error("--all requires a private v2 JSONL.gz file")
+        insert = "INSERT INTO puzzles(id,size,difficulty,clues,givens,solution) VALUES"
+        conflict = "\nON CONFLICT(id) DO NOTHING"
         records = list(v1_sample(args.bank, args.per_category, rng))
+        if len({r[0] for r in records}) != len(records):
+            raise ValueError("Duplicate puzzle IDs")
     elif args.bank.is_file() and args.bank.name.endswith(".jsonl.gz"):
-        table = "puzzles_v2"
-        records = list(v2_sample(args.bank, args.per_category, rng))
+        insert = "INSERT INTO puzzles_v2(size,difficulty,slot,id,clues,givens,solution) VALUES"
+        conflict = ""
+        puzzles = v2_puzzles(args.bank)
+        records = v2_records(puzzles if args.all else v2_sample(puzzles, args.per_category, rng))
     else:
         parser.error("Expected a staged v1 directory or private v2 JSONL.gz file")
-    if not records:
-        raise ValueError(f"No puzzles found in {args.bank}")
-    if len({r[0] for r in records}) != len(records):
-        raise ValueError("Duplicate puzzle IDs")
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    with args.output.open("w",encoding="utf-8") as f:
-        for i in range(0,len(records),100):
-            rows = ",\n".join("("+",".join(map(quote,r))+")" for r in records[i:i+100])
-            f.write(f"INSERT INTO {table}(id,size,difficulty,clues,givens,solution) VALUES\n"
-                    + rows + "\nON CONFLICT(id) DO NOTHING;\n")
-    print(f"Exported {len(records)} puzzles to {args.output}")
+    partial = args.output.with_name(args.output.name + ".partial")
+    count = 0
+    records = iter(records)
+    try:
+        with partial.open("w", encoding="utf-8") as f:
+            while batch := list(islice(records, 100)):
+                rows = ",\n".join("(" + ",".join(map(quote, row)) + ")" for row in batch)
+                f.write(f"{insert}\n{rows}{conflict};\n")
+                count += len(batch)
+        if not count:
+            raise ValueError(f"No puzzles found in {args.bank}")
+        partial.replace(args.output)
+    finally:
+        partial.unlink(missing_ok=True)
+    print(f"Exported {count} puzzles to {args.output}")
 
 if __name__ == "__main__":
     main()
