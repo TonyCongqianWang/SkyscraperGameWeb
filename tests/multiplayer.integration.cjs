@@ -705,11 +705,27 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       if(i===0){await bob.locator("#mp-next-puzzle").click();await bob.waitForFunction(()=>mpPuzzleIndex===1&&!mpState.round.puzzleFinished);}
     }
     await bob.locator("#mp-finish-place").filter({hasText:"Winner"}).waitFor();
-    await bob.locator("#stats-close").click();
-    await bob.locator("#mp-previous-puzzle").click();
+    const statistics = bob.locator("#statistics");
+    const previous = bob.locator("#mp-previous-puzzle");
+    const next = bob.locator("#mp-browse-next");
+    await previous.click();
     await bob.waitForFunction(()=>mpPuzzleIndex===0);
-    await bob.locator("#mp-browse-next").click();
+    assert.ok(await statistics.isVisible());
+    assert.equal(await bob.locator("#stats-toggle").getAttribute("aria-expanded"), "true");
+    assert.equal(await previous.isEnabled(), false);
+    assert.equal(await bob.locator("#stat-time").innerText(), await bob.evaluate(() =>
+      formatTime(Math.floor(mpState.round.completedPuzzles[0].elapsedMs / 10))));
+    await next.click();
     await bob.waitForFunction(()=>mpPuzzleIndex===1);
+    assert.ok(await statistics.isVisible());
+    assert.equal(await next.isEnabled(), false);
+    await bob.locator("#stats-close").click();
+    await previous.click();
+    await bob.waitForFunction(()=>mpPuzzleIndex===0);
+    assert.equal(await statistics.isVisible(), false);
+    await next.click();
+    await bob.waitForFunction(()=>mpPuzzleIndex===1);
+    assert.equal(await statistics.isVisible(), false);
     await alice.locator("#mp-end").click();
     await bob.locator("#mp-ranking-expand").click();
     await bob.locator("#mp-ranking-dialog").waitFor();
