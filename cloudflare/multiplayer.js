@@ -2,12 +2,10 @@
 let mpSocket,mpState,mpRoom="",mpToken="",mpName="",mpRoundId=null,mpPending=false,mpConnected=false,mpOffset=0,mpGen=0,mpAttempts=0,mpRetry,mpPing,mpCreate=false,mpRejected=false;
 let mpDraft=null,mpCategories=null,mpCategoryError=false,mpGeneratedName="";
 let mpHintPending=false,mpHintSeen=0,mpPuzzleIndex=0,mpLastBoardSent=null,mpAdvancePending=false;
-const mpFirstNames=["Ada","Alex","Ari","Emmy","Fin","Ivy","Jules","Kai","Kit","Leo","Lou","Max","Milo","Nico","Nova","Remy","Robin","Sam","Sasha","Sky","Tess","Wren"];
-const mpTitles=["Architect","Builder","Cartographer","Climber","Crafter","Dreamer","Explorer","Gardener","Inventor","Maker","Mason","Navigator","Observer","Pilot","Planner","Ranger","Scribe","Surveyor","Thinker","Tinkerer","Weaver","Wizard"];
 
 function mpRandomName(){
  const pick=values=>values[Math.floor(Math.random()*values.length)];
- return pick(mpFirstNames)+" the "+pick(mpTitles);
+ return pick(mpNicknames.names)+" the "+pick(mpNicknames.jobs);
 }
 
 const mpCleanName=value=>value.replace(/[^A-Za-z _-]/g,"");

@@ -41,6 +41,7 @@ test("solution viewing preserves assignment history, redo, selection and undo co
   const extract=(name,next)=>script.slice(script.indexOf(name),script.indexOf(next,script.indexOf(name)+name.length));
   const sources=[
     extract('function cloneInvalidCandidates','function puzzleText'),
+    extract('function assistSettingsOpen','function gameCanPlay'),
     extract('let solutionView=null;','function emptyPlayerGrid'),
     extract('function isWrongAssignment','function setCell'),
     extract('function showSolution()','function checkOne'),

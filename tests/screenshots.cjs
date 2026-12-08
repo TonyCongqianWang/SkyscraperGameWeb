@@ -77,6 +77,49 @@ fs.mkdirSync(output, { recursive: true });
       await page.locator('#stats-toggle').click();
       const unlocked = await page.locator('#undo').isEnabled();
       if (!unlocked) failures.push(name + ': gameplay controls remain locked after hiding statistics');
+      const assist = page.getByRole('dialog', {name:'Assist Settings'});
+      const assistToggle = page.locator('#domains');
+      await assistToggle.click();
+      const assistLayout = await assist.evaluate(panel => {
+        const [modeRow, switchRow] = panel.querySelector('.assist-settings-controls').children;
+        const board = document.querySelector('#board').getBoundingClientRect();
+        const box = panel.getBoundingClientRect();
+        return {
+          centerError:Math.hypot((board.left+board.right-box.left-box.right)/2,
+            (board.top+board.bottom-box.top-box.bottom)/2),
+          rowDifference:Math.abs(modeRow.offsetHeight-switchRow.offsetHeight),
+          locked:[...document.querySelectorAll('#board button,#pad button,#undo,#redo,#pencil,#show-solution')].every(button=>button.disabled),
+        };
+      });
+      if (assistLayout.centerError > 2 || assistLayout.rowDifference > 1)
+        failures.push(name + ': Assist Settings is off-center or its rows are uneven');
+      if (!assistLayout.locked || !(await page.locator('#load').isEnabled()))
+        failures.push(name + ': Assist Settings should lock the board and leave puzzle loading enabled');
+      await page.screenshot({path: path.join(output, name + '-assist.png'), fullPage:true});
+      if (name === 'desktop-1440x900') {
+        await page.evaluate(() => {
+          $('difficulty').value='2';
+          metadata={sizes:{5:{medium:1}}};
+          curatedApi=Promise.resolve({getRandomPuzzle:async()=>({
+            size:5,difficulty:'medium',puzzle_id:'v2:5:medium:assist-check',
+            clues:Array(20).fill(0),givens:Array(25).fill(0),
+            canonical_solution:[1,2,3,4,5,2,3,4,5,1,3,4,5,1,2,4,5,1,2,3,5,1,2,3,4]
+          })});
+          updateAvailability();
+        });
+        await page.locator('#new').click();
+        await page.locator('#puzzle-id').filter({hasText:'assist-check'}).waitFor();
+        if (!(await assist.isVisible()) || !(await page.locator('#undo').isDisabled()))
+          failures.push(name + ': loading a new puzzle closed Assist Settings or unlocked the board');
+        await assist.getByRole('radio', {name:'Off'}).check();
+        await assist.getByRole('switch', {name:'Dead-end detection'}).click();
+        if (await assist.getByRole('switch').getAttribute('aria-checked') !== 'false')
+          failures.push(name + ': disabling dead-end detection did not update the switch');
+        await assist.getByRole('radio', {name:'Light'}).check();
+      }
+      await assistToggle.click();
+      if (await assist.isVisible() || !(await page.locator('#undo').isEnabled()))
+        failures.push(name + ': Assist button did not close the panel and unlock the board');
       // Puzzle metadata must occupy the same space with or without an ID.
       const idLayout = await page.evaluate(() => {
         const panel = document.querySelector('.game-panel');
