@@ -5,7 +5,11 @@ const banks = {
     ...baseLevels, ...Array.from({length: 5}, (_, i) => `extreme_${i + 1}plus`)
   ]},
 };
-export const puzzleBank = env => env.PUZZLE_BANK_VERSION === "v2" ? banks.v2 : banks.v1;
+export const defaultBankVersion = env => env.PUZZLE_BANK_VERSION === "v2" ? "v2" : "v1";
+export function puzzleBank(env, version = defaultBankVersion(env)) {
+  const bank = version === "v2" ? banks.v2 : banks.v1;
+  return {...bank, db: bank.version === "v2" ? env.DB_V2 : env.DB};
+}
 export const json = (value, status = 200) => Response.json(value, {
   status, headers: {"Cache-Control": "no-store"}
 });
@@ -28,9 +32,13 @@ export async function handleApi(request, env) {
   if (!success) return json({error: "Too many multiplayer requests"}, 429);
 
   if (categories) {
-    const {version, table, levels} = puzzleBank(env);
+    const requested = url.searchParams.get("bank");
+    if (requested !== null && requested !== "v1" && requested !== "v2") {
+      return json({error: "Unknown puzzle bank"}, 400);
+    }
+    const {version, table, levels, db} = puzzleBank(env, requested ?? undefined);
     // At most one indexed hit per category, even for large private banks.
-    const {results} = await env.DB.prepare(`
+    const {results} = await db.prepare(`
       WITH sizes(size) AS (VALUES (4),(5),(6),(7),(8),(9)),
            levels(difficulty) AS (VALUES ${levels.map(() => "(?)").join(",")})
       SELECT size,difficulty FROM sizes CROSS JOIN levels

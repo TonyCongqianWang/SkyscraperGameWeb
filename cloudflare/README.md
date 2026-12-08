@@ -23,13 +23,14 @@ Use these settings for the repository connection.
 | Root directory | Repository root (`/`) |
 | Build command | `node cloudflare/build.mjs` |
 | Deploy command | `npx wrangler deploy` |
-| Branch control → Enable Preview Builds | On when using the isolated Preview configuration |
+| Branch control → Enable Preview Builds | On |
 | Preview command | `npx wrangler preview` |
 
 Wrangler is pinned in the lockfile. Its custom build command generates the
 static files even when Workers Builds runs only the deploy or Preview
-command. The Preview configuration points to a separate D1 database and
-isolated room storage. Production deploys through the `main` branch.
+command. Preview and production read the same compact v2 puzzle database.
+Preview uses a separate v1 database and isolated room storage.
+Production deploys through the `main` branch.
 
 ## D1 setup and puzzle updates
 
@@ -69,9 +70,12 @@ followed by a bitmask of the given cells. The Worker reconstructs the
 givens from the solution when it loads a round. The importer also accepts
 the staged v1 directory from SkyscraperSolver to reseed the original v1 table.
 
-Production multiplayer uses v1 by default. Activating v2 is a separate
-rollout that changes the production binding and `PUZZLE_BANK_VERSION` only
-after the v2 database and Preview have been verified.
+Production uses v2 for new rooms. The Worker retains the v1 binding while
+existing rooms finish. A room keeps its current bank through the end of its
+round and switches to the configured default when its host starts a rematch.
+Hosts using a page opened before the rollout may need to refresh before
+creating a v2 room or switching a room to the new bank. Room credentials
+survive the refresh.
 
 ## Local testing and Preview
 
@@ -80,8 +84,8 @@ npm ci
 node --test tests/*.test.cjs
 npm run test:multiplayer
 node cloudflare/build.mjs
-npx wrangler d1 execute DB --local --file=cloudflare/migrations-v2/0001_puzzles.sql
-npx wrangler d1 execute DB --local --file=cloudflare/private/v2-compact.seed.sql
+npx wrangler d1 migrations apply DB_V2 --local
+npx wrangler d1 execute DB_V2 --local --file=cloudflare/private/v2-compact.seed.sql
 npx wrangler dev --var PUZZLE_BANK_VERSION:v2
 ```
 
@@ -92,10 +96,9 @@ runs protocol tests and independent desktop and mobile Playwright contexts.
 Use `node tests/screenshots.cjs` for the singleplayer layout regression checks.
 
 To deploy the local build to the existing Worker's isolated Preview, run
-`npx wrangler preview --name curated-v2`. The Preview uses
-a separate D1 database and receives a separate Durable Object namespace.
-Use the URL Wrangler returns. Deploy production from `main` through Workers
-Builds after approval and after applying the production D1 migration.
+`npx wrangler preview --name curated-v2`. Use the URL Wrangler returns.
+Preview receives a separate Durable Object namespace. Deploy production
+from `main` through Workers Builds after verifying the v2 database and Preview.
 
 ## Room behavior and free-tier usage
 

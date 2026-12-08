@@ -1,5 +1,5 @@
 import {DurableObject} from "cloudflare:workers";
-import {handleApi, puzzleBank, json} from "./api.mjs";
+import {handleApi, defaultBankVersion, puzzleBank, json} from "./api.mjs";
 import {unpackPuzzle} from "./puzzle-codec.mjs";
 import {matchesSolution, roomView, validHintLimit, consumeHint, hintView, grantHint, validPuzzleCount, roundPuzzles, playerProgress, playerPuzzle, validBoard} from "./validation.mjs";
 
@@ -60,6 +60,7 @@ export class GameRoom extends DurableObject {
     this.progressLimits = new WeakMap();
     ctx.blockConcurrencyWhile(async () => {
       this.room = await ctx.storage.get("room") || null;
+      if (this.room) this.room.bankVersion ??= env.LEGACY_ROOM_BANK_VERSION ?? "v1";
     });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -174,9 +175,13 @@ export class GameRoom extends DurableObject {
       player = {id: crypto.randomUUID(), name, token: message.token};
       if (!room) {
         if (message.create !== true) throw new RoomError("Room not found");
+        const bankVersion = defaultBankVersion(this.env);
+        if (bankVersion === "v2" && this.env.LEGACY_ROOM_BANK_VERSION !== "v2" && message.bankAware !== true) {
+          throw new RoomError("Refresh this page to create a room with the new puzzle bank");
+        }
         await this.save({
           host: player.id, phase: "lobby", deadline: Date.now() + DAY,
-          settings: {...defaultSettings}, players: [player], round: null
+          bankVersion, settings: {...defaultSettings}, players: [player], round: null
         });
       } else {
         if (message.create === true) throw new RoomError("Room already exists", 4004);
@@ -237,7 +242,9 @@ export class GameRoom extends DurableObject {
       case "settings":
       case "start": {
         if (!host || room.phase !== "lobby") throw new RoomError("Only the host can configure a waiting room");
-        if (!validSettings(message.settings, puzzleBank(this.env).levels)) throw new RoomError("Invalid round settings");
+        if (!validSettings(message.settings, puzzleBank(this.env, room.bankVersion).levels)) {
+          throw new RoomError("Invalid round settings");
+        }
         const {size, difficulty, autoDomains, deadEndDetection} = message.settings;
         const domainAssist = message.settings.domainAssist ?? (autoDomains ? "full" : "off");
         room.settings = {
@@ -327,6 +334,12 @@ export class GameRoom extends DurableObject {
         break;
       case "next": {
         if (!host || room.phase !== "finished") throw new RoomError("Action unavailable in this room state");
+        const {version, levels} = puzzleBank(this.env);
+        if (room.bankVersion !== version && message.bankAware !== true) {
+          throw new RoomError("Refresh this page to start a new round with the current puzzle bank");
+        }
+        room.bankVersion = version;
+        if (!levels.includes(room.settings.difficulty)) room.settings.difficulty = defaultSettings.difficulty;
         const online = this.online();
         room.phase = "lobby";
         room.round = null;
@@ -366,10 +379,10 @@ export class GameRoom extends DurableObject {
 
   async startRound(room, ws) {
     const {size, difficulty} = room.settings;
-    const {table, version} = puzzleBank(this.env);
+    const {table, version, db} = puzzleBank(this.env, room.bankVersion);
     // V2 slots are dense and start at one. The primary key can find the last slot directly.
     const countExpression = version === "v2" ? "max(slot)" : "count(*)";
-    const count = await this.env.DB.prepare(
+    const count = await db.prepare(
       `SELECT ${countExpression} AS n FROM ${table} WHERE size=? AND difficulty=?`
     ).bind(size, difficulty).first("n");
     const puzzleCount=room.settings.puzzleCount??1;
@@ -381,13 +394,13 @@ export class GameRoom extends DurableObject {
     if (version === "v2") {
       const slots = [...offsets].map(offset => offset + 1);
       const placeholders = slots.map(() => "?").join(",");
-      const {results} = await this.env.DB.prepare(
+      const {results} = await db.prepare(
         `SELECT slot,size,difficulty,payload FROM ${table} WHERE size=? AND difficulty=? AND slot IN (${placeholders})`
       ).bind(size, difficulty, ...slots).all();
       const bySlot = new Map(results.map(row => [row.slot, unpackPuzzle(row)]));
       puzzles = slots.map(slot => bySlot.get(slot));
     } else {
-      puzzles = await Promise.all([...offsets].map(offset => this.env.DB.prepare(
+      puzzles = await Promise.all([...offsets].map(offset => db.prepare(
         `SELECT size,difficulty,clues,givens,solution FROM ${table} WHERE size=? AND difficulty=? ORDER BY id LIMIT 1 OFFSET ?`
       ).bind(size, difficulty, offset).first()));
     }
