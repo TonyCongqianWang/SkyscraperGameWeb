@@ -134,10 +134,10 @@ test('short U press undoes once; held U and lost focus cancel', () => {
   assert.match(helper, /if\(performance\.now\(\)-pressedAt<250/);
 });
 
-test('Assist button labels the active level and opens a dialog', () => {
-  assert.match(html, /id="domains" aria-haspopup="dialog">Assist: Light<\/button>/);
+test('Assist button labels the active level and toggles the board panel', () => {
+  assert.match(html, /id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light<\/button>/);
   assert.match(script, /\$\("domains"\)\.textContent="Assist: "\+assistLabel\(assistMode\)/);
-  assert.match(script, /\$\("assist-dialog"\)\.showModal\(\)/);
+  assert.match(script, /\$\("domains"\)\.onclick=\(\)=>\{showAssistSettings\(!assistSettingsOpen\(\)\);\}/);
 });
 
 test('singleplayer action order, shared switch and ternary assist statistics', () => {

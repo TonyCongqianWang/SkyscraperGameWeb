@@ -4,6 +4,14 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {execFileSync}=require("node:child_process");
 const root=path.resolve(__dirname,"..");
+test("generated multiplayer nicknames have varied names and jobs within the server limit",()=>{
+ const {names,jobs}=require("../cloudflare/nicknames.json");
+ const combinations=new Set(names.flatMap(name=>jobs.map(job=>name+" the "+job)));
+ assert.ok(new Set(names).size>=40);
+ assert.ok(new Set(jobs).size>=20);
+ assert.equal(combinations.size,names.length*jobs.length);
+ for(const name of combinations)assert.match(name,/^[A-Za-z ]{1,24}$/);
+});
 test("packed 9x9 puzzles keep the odd digit padding separate from the given mask",async()=>{
  const {unpackPuzzle}=await import("../cloudflare/puzzle-codec.mjs");
  const clues="0".repeat(36),solution="123456789".repeat(9);

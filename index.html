@@ -207,7 +207,7 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 #help-toggle{font-size:11px;font-weight:500;padding:2px 0;line-height:1.1}
 #status{margin:0;min-height:18px}
 #puzzle-id{margin:2px 0 0}
-.board-stage .statistics,.board-stage .help-popup{
+.board-stage .statistics,.board-stage .help-popup,.board-stage .assist-settings{
  position:absolute;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);
  width:min(280px,calc(100% - 24px));max-height:calc(100% - 16px);overflow:auto;
  border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-panel);box-shadow:0 8px 28px #61452335;
@@ -215,6 +215,7 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 }
 .board-stage .statistics{width:min(240px,calc(100% - 24px))}
 .board-stage .help-popup{padding:12px;font-size:13px;line-height:1.4}
+.board-stage .assist-settings{width:min(320px,calc(100% - 24px));padding:12px 14px}
 .actions{
  display:grid;grid-template-columns:repeat(5,max-content);justify-content:center;
  align-items:center;gap:6px;margin:6px auto;max-width:100%;
@@ -254,12 +255,27 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 .actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
 .history-actions{display:inline-flex;gap:6px;flex-shrink:0}
 .actions [hidden],.history-actions[hidden]{display:none!important}
-#assist-dialog{width:min(320px,calc(100% - 24px));padding:16px;border:1px solid var(--theme-border);border-radius:12px;background:var(--theme-panel);color:var(--theme-text)}
-#assist-dialog::backdrop{background:#0005}
-#assist-dialog h3{margin:0 0 12px}
-#assist-dialog fieldset{display:flex;gap:12px;border:1px solid var(--theme-border);border-radius:8px;margin:0 0 12px}
-#assist-dialog input{width:auto;accent-color:var(--theme-gold-accent)}
-#assist-dialog label{display:inline-flex;align-items:center;gap:4px}
+.assist-settings-controls{display:grid;grid-auto-rows:1fr}
+.assist-settings .mp-assist{padding:0;border:0;min-height:44px}
+.assist-settings .mp-mode-options input:disabled+span{opacity:.55}
+#assist-note{margin:6px 0 0}
+.mp-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:44px;margin:0;padding:0;border:0}
+.mp-mode-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.mp-mode-label{font-size:13px;font-weight:650}
+.mp-mode-options{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:clamp(114px,47%,156px);flex-shrink:0;
+ border:1px solid var(--theme-border);border-radius:10px;background:var(--theme-sand);
+}
+.mp-mode-options label{position:relative;min-width:0;text-align:center}
+.mp-mode-options label+label{border-left:1px solid var(--theme-border)}
+.mp-mode-options input{position:absolute;inset:0;margin:0;height:100%;opacity:0;cursor:pointer}
+.mp-mode-options input:disabled{cursor:default}
+.mp-mode-options span{display:block;min-height:30px;padding:6px 2px;font-size:12px}
+.mp-mode-options input:checked+span{background:var(--theme-primary);box-shadow:inset 0 1px 0 var(--theme-highlight)}
+.mp-mode-options label:first-child span{border-radius:9px 0 0 9px}
+.mp-mode-options label:last-child span{border-radius:0 9px 9px 0}
+.mp-mode-options input:focus-visible+span{outline:2px solid var(--theme-link);outline-offset:2px}
+.mp-mode:disabled .mp-mode-options{opacity:.76}
 .mp-assist {
   display:flex;
   align-items:center;
@@ -335,9 +351,30 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <body><div class="wrap">
 <div class="layout"><main class="panel game-panel">
 <div class="panel-head"><h2 id="heading">Skyscrapers</h2><p id="source-note" class="sub" role="status">Loading curated puzzle…</p></div><div class="board-stage"><div id="board" class="board" aria-label="Skyscrapers puzzle"></div>
+<section id="assist-dialog" class="assist-settings" role="dialog" aria-labelledby="assist-title" hidden>
+  <div class="statistics-head"><h3 id="assist-title" tabindex="-1">Assist Settings</h3><button id="assist-close" type="button" aria-label="Close Assist Settings">×</button></div>
+  <div class="assist-settings-controls">
+    <fieldset class="mp-mode">
+      <legend class="mp-mode-legend">Domain assist</legend>
+      <span class="mp-mode-label" aria-hidden="true">Domain assist</span>
+      <div class="mp-mode-options">
+        <label><input type="radio" name="assist-mode" value="full"><span>Full</span></label>
+        <label><input type="radio" name="assist-mode" value="light" checked><span>Light</span></label>
+        <label><input type="radio" name="assist-mode" value="off"><span>Off</span></label>
+      </div>
+    </fieldset>
+    <div class="mp-assist">
+      <span id="assist-dead-ends-label">Dead-end detection</span>
+      <button id="assist-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="assist-dead-ends-label">
+        <span id="assist-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+  <p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p>
+</section>
 
 <section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. Off allows replacement or erasure (enter the same height again); Light rejects unavailable heights briefly; Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo and Redo affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
-<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog">Assist: Light</button></div>
+<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
@@ -347,14 +384,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div>
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
-<dialog id="assist-dialog" aria-labelledby="assist-title"><h3 id="assist-title">Assist level</h3><fieldset><legend>Level</legend><label><input type="radio" name="assist-mode" value="off"> Off</label><label><input type="radio" name="assist-mode" value="light" checked> Light</label><label><input type="radio" name="assist-mode" value="full"> Full</label></fieldset><div class="mp-assist"><span id="assist-dead-ends-label">Dead-end detection</span><button id="assist-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="assist-dead-ends-label"><span id="assist-dead-ends-value" aria-hidden="true">On</span><span class="mp-switch-track" aria-hidden="true"></span></button></div><p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p><button id="assist-close" class="primary" type="button">Done</button></dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 let n=5,grid=[],initial=[],solution=[],clues=[],selected=-1,history=[],redoHistory=[],checked=new Set(),feedback="",moves=[],lastMove=-1,autoDomains=false,pencilMode=false,manualCandidates=new Map(),invalidCandidates=new Map(),isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]};
 let assistMode="light",deadEndDetection=true,mpCooldown=null,mpCooldownTimer,wrongAssignments=new Map();
 const MP_COOLDOWN_MS=1000;
-function gameCanPlay(){return true;}
+function assistSettingsOpen(){return !$("assist-dialog").hidden;}
+function gameCanPlay(){return !assistSettingsOpen();}
 function canShowSolution(){return solutionKnown;}
 // Solution viewing is independent of assignment undo/redo history.
 let solutionView=null;
@@ -373,7 +410,7 @@ function updateStatistics(){
  $("stat-solution").textContent=stats.solutionPeeked?"Yes":"No";
  $("stat-domains").textContent=assistLabel(stats.domainAssist);
 }
-function showStatistics(show){$("statistics").hidden=!show;$("stats-toggle").setAttribute("aria-expanded",String(show));if(show){closePicker();toggleHelp(false);}render();updateStatistics()}
+function showStatistics(show){if(show&&assistSettingsOpen())return;$("statistics").hidden=!show;$("stats-toggle").setAttribute("aria-expanded",String(show));if(show){closePicker();toggleHelp(false);}render();updateStatistics()}
 function resetStatistics(){stats=freshStatistics();showStatistics(false)}
 function freezeStatistics(){if(stats.frozen)return;stats.elapsedCs=elapsedCentiseconds();stats.frozen=true;showStatistics(true)}
 setInterval(updateStatistics,40);
@@ -681,7 +718,7 @@ function refreshInput(){
  const locked=!gameCanPlay()||!$("statistics").hidden;
  $("undo").disabled=locked||!!mpCooldown;
  $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
- $("domains").disabled=locked||!!mpCooldown;
+ $("domains").disabled=!assistSettingsOpen()&&(locked||!!mpCooldown);
  $("show-solution").disabled=locked||!canShowSolution()||!!mpCooldown;
  $("pencil").disabled=locked||pencilLocked();
 
@@ -781,7 +818,7 @@ function setCell(value){
  }else setStatus(value?"Number entered.":"Cell cleared.");
 }
 function showSolution(){
- if(!$("statistics").hidden)return;
+ if(!$("statistics").hidden||assistSettingsOpen())return;
  confirmLoad();
  if(showingSolution()){hideSolution();return;}
  if(!canShowSolution()||mpCooldown)return;
@@ -872,8 +909,12 @@ function render(){
  $("undo").disabled=!$("statistics").hidden||!gameCanPlay()||!!mpCooldown;
  $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
  $("pencil").disabled=locked||pencilLocked();
- $("domains").disabled=locked||!!mpCooldown;
- $("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;
+ const settingsOpen=assistSettingsOpen();
+ $("domains").disabled=!settingsOpen&&(locked||!!mpCooldown);
+ $("stats-toggle").disabled=settingsOpen;
+ $("help-toggle").disabled=settingsOpen;
+ if(settingsOpen)renderAssistOptions();
+ $("show-solution").disabled=settingsOpen||!$("statistics").hidden||!canShowSolution()||!!mpCooldown;
 }
 function load(){try{const raw=$("puzzle").value.trim();if(/^v[12]:/.test(raw)){loadById(raw,10000,false,true);return;}const groups=[...raw.matchAll(/"([^"]*)"/g)].map(x=>x[1]);if(!groups.length)throw Error("Expected a quoted clue string.");const a=groups[0].trim().split(/\s+/).map(Number),size=a.length/4;if(!Number.isInteger(size)||size<4||size>9||a.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid clues or size.");const values=groups.length>1?groups[1].trim().split(/\s+/).map(Number):Array(size*size).fill(0);if(values.length!==size*size||values.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid grid.");// Validate the supplied grid before modifying the current game.
  const candidate=Array.from({length:size},(_,r)=>values.slice(r*size,(r+1)*size));
@@ -963,18 +1004,28 @@ function selectAssist(mode){
   isInfeasible=evaluateState();
   render();
  }
- renderAssistOptions();
 }
-$("domains").onclick=()=>{confirmLoad();if(!gameCanPlay()||mpCooldown)return;closePicker();renderAssistOptions();$("assist-dialog").showModal();};
+function showAssistSettings(show){
+ if(show){
+  confirmLoad();
+  closePicker();
+  toggleHelp(false);
+ }
+ $("assist-dialog").hidden=!show;
+ $("domains").setAttribute("aria-expanded",String(show));
+ render();
+ $(show?"assist-title":"domains").focus({preventScroll:true});
+}
+$("domains").onclick=()=>{showAssistSettings(!assistSettingsOpen());};
 $("assist-dialog").onchange=e=>{
  if(e.target.name==="assist-mode")selectAssist(e.target.value);
 };
 $("assist-dead-ends").onclick=()=>{
  if(assistMode!=="off")return;
- deadEndDetection=!deadEndDetection;isInfeasible=evaluateState();renderAssistOptions();render();
+ deadEndDetection=!deadEndDetection;isInfeasible=evaluateState();render();
  if(isInfeasible)undoRequired();else setStatus("Dead-end detection "+(deadEndDetection?"on.":"off."));
 };
-$("assist-close").onclick=()=>$("assist-dialog").close();
+$("assist-close").onclick=()=>showAssistSettings(false);
 $("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});$("copy").onclick=async()=>{let s=puzzleText();$("puzzle").value=s;try{await navigator.clipboard.writeText(s);setStatus("Puzzle copied.")}catch{setStatus("Puzzle shown in text box; copy it from there.")}};
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
@@ -989,7 +1040,7 @@ function finishPencilKey(restoreOnBlur=false){
   setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");
  }
 }
-document.addEventListener("keydown",e=>{if($("assist-dialog").open)return;if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){$("redo").click();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
+document.addEventListener("keydown",e=>{if(assistSettingsOpen()){if(e.key==="Escape")showAssistSettings(false);return;}if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){$("redo").click();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
 document.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="t")finishPencilKey();if(e.key.toLowerCase()==="u"&&undoKeyDownAt!==null){const pressedAt=undoKeyDownAt;undoKeyDownAt=null;if(performance.now()-pressedAt<250&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&$("statistics").hidden&&!["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))$("undo").click();}});
 window.addEventListener("blur",()=>{finishPencilKey(true);undoKeyDownAt=null;});
 updateAvailability();beginStartup();

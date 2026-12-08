@@ -73,26 +73,6 @@
 .mp-slider input:disabled { cursor:default; opacity:.72 }
 #mp-leave { justify-self:start }
 
-.mp-mode { min-width:0; margin:0; padding:0; border:0 }
-.mp-mode legend { padding:0; margin-bottom:5px; font-size:13px; font-weight:650 }
-.mp-mode-options {
-  display:grid;
-  grid-template-columns:repeat(3, minmax(0, 1fr));
-  border:1px solid var(--theme-border);
-  border-radius:10px;
-  background:var(--theme-sand);
-}
-.mp-mode-options label { position:relative; min-width:0; text-align:center }
-.mp-mode-options label+label { border-left:1px solid var(--theme-border) }
-.mp-mode-options input { position:absolute; inset:0; margin:0; height:100%; opacity:0; cursor:pointer }
-.mp-mode-options input:disabled { cursor:default }
-.mp-mode-options span { display:block; min-height:36px; padding:9px 3px }
-.mp-mode-options input:checked+span { background:var(--theme-primary);box-shadow:inset 0 1px 0 var(--theme-highlight) }
-.mp-mode-options label:first-child span { border-radius:9px 0 0 9px }
-.mp-mode-options label:last-child span { border-radius:0 9px 9px 0 }
-.mp-mode-options input:focus-visible+span { outline:2px solid var(--theme-link); outline-offset:2px }
-.mp-mode:disabled .mp-mode-options { opacity:.76 }
-
 .mp-table-frame { border:1px solid var(--theme-border); border-radius:10px; overflow:hidden }
 .mp-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
 .mp-table th, .mp-table td { padding:8px 10px; text-align:left; overflow-wrap:anywhere }
@@ -155,11 +135,6 @@
 
 /* Equal-height inline assist controls and explicit section separators. */
 .mp-setting-divider{border:0;border-top:1px solid var(--theme-divider);width:100%;margin:0}
-.mp-mode{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
-.mp-mode-legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.mp-mode-label{font-size:13px;font-weight:650}
-.mp-mode-options{width:clamp(114px,47%,156px);flex-shrink:0}
-.mp-mode-options span{min-height:30px;padding:6px 2px;font-size:12px}
 #mp-panel .mp-assist{border-top:0;padding:0;min-height:44px}
 /* Keep the two assist rows visually grouped; give the round action and
    player roster a clearer separation from the settings above. */
