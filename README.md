@@ -17,9 +17,9 @@ Locally generated puzzles have at least one solution, but uniqueness and difficu
 
 ## Curated puzzles
 
-Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9 and eight difficulty levels. Unavailable size/difficulty combinations cannot be selected.
+Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. The original bank has eight difficulty levels. Once the v2 training bank is available, use `?bank=v2` to play its eleven difficulty levels.
 
-Each curated puzzle has a versioned ID (`v1:<size>:<difficulty>:<original-id>`). You can enter this ID in **Import** under **Puzzle Import / Export** or share its `?puzzle=` URL to load the same puzzle.
+Each curated puzzle has a versioned ID (`<version>:<size>:<difficulty>:<original-id>`). You can enter this ID in **Import** under **Puzzle Import / Export** or share its `?puzzle=` URL to load the same puzzle.
 
 If curated loading fails, the current board remains playable and locally generated puzzles remain available.
 

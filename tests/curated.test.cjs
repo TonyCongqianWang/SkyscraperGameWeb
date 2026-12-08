@@ -17,6 +17,18 @@ test("new published API and eight difficulty levels", () => {
   ]);
 });
 
+test("v2 training uses numbered tier keys with the same plus-sign labels", () => {
+  const block = script.match(/const LEVELS=[\s\S]*?\nlet curatedApi=/)?.[0];
+  assert.ok(block);
+  const sandbox = vm.createContext({ URL, window: { location: { href: "https://example.org/game/?bank=v2" } } });
+  vm.runInContext(block.replace(/\nlet curatedApi=$/, "") + "\nglobalThis.levels=bankLevels;", sandbox);
+  assert.deepEqual(Array.from(sandbox.levels.slice(6), pair => Array.from(pair)), [
+    ["extreme_1plus", "Extreme+"], ["extreme_2plus", "Extreme++"],
+    ["extreme_3plus", "Extreme+++"], ["extreme_4plus", "Extreme++++"],
+    ["extreme_5plus", "Extreme+++++"],
+  ]);
+});
+
 test("versioned puzzle ID appears and updates the shareable URL", () => {
   const source = script.match(/function setPuzzleIdentity\(id,\{preserveUrl=false\}=\{\}\)\{[\s\S]*?\n\}/)?.[0];
   assert.ok(source, "puzzle identity helper");
@@ -43,7 +55,7 @@ test("shared puzzles load by URL and retain the retry path", () => {
   assert.match(script, /loadById\(sharedId,2000,true\)/);
   assert.match(script, /\(await getApi\(\)\)\.getPuzzleById\(puzzleId\)/);
   assert.match(script, /if\(pendingPuzzleId\)return loadById\(pendingPuzzleId,10000\)/);
-  assert.match(script, /if\(\/\^v1:\/\.test\(raw\)\)/);
+  assert.match(script, /if\(\/\^v\[12\]:\/\.test\(raw\)\)/);
   assert.match(script, /setPuzzleIdentity\(puzzle\.puzzle_id\|\|null\)/);
   assert.match(script, /pendingPuzzleId=null;setPuzzleIdentity\(null\)/);
 });

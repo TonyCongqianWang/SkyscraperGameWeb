@@ -447,6 +447,12 @@ function puzzleText(){return '"'+clues.join(" ")+'" "'+flatten(initial)+'"'}
 function setStatus(t){feedback=t;$("status").textContent=t;$("status").classList.toggle("error",isInfeasible||/contradiction|infeasible|invalid puzzle/i.test(t))}
 const API_URL="https://tonycongqianwang.github.io/SkyscraperSolver/assets/puzzles/puzzles.js";
 const LEVELS=[["very_easy","Very easy"],["easy","Easy"],["medium","Medium"],["hard","Hard"],["very_hard","Very hard"],["extreme","Extreme"],["extreme_plus","Extreme+"],["extreme_plus_plus","Extreme++"]];
+const bankQuery=new URL(window.location.href).searchParams;
+const bankVersion=bankQuery.get("bank")==="v2"||bankQuery.get("puzzle")?.startsWith("v2:")?"v2":"v1";
+const bankLevels=bankVersion==="v2"?[
+ ...LEVELS.slice(0,6),
+ ...Array.from({length:5},(_,i)=>[`extreme_${i+1}plus`,"Extreme"+"+".repeat(i+1)])
+]:LEVELS;
 let curatedApi=null,metadata=null,requestId=0,solutionKnown=false,pendingPuzzleId=null;
 function setPuzzleIdentity(id,{preserveUrl=false}={}){
  $("puzzle-id").hidden=!id;
@@ -470,17 +476,18 @@ function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues
  if(!valid(puzzle.clues)||!valid(puzzle.givens)||!puzzle.canonical_solution.every(v=>Number.isInteger(v)&&v>=1&&v<=size))throw Error("Invalid puzzle values");
  n=size;
  $("size").value=String(size);
- const levelIndex=LEVELS.findIndex(([key])=>key===puzzle.difficulty);
+ const levelIndex=bankLevels.findIndex(([key])=>key===puzzle.difficulty);
  if(levelIndex>=0)$("difficulty").value=String(levelIndex);
  clues=puzzle.clues.slice();solution=Array.from({length:n},(_,r)=>puzzle.canonical_solution.slice(r*n,(r+1)*n));solutionKnown=true;initial=Array.from({length:n},(_,r)=>puzzle.givens.slice(r*n,(r+1)*n));resetBoard();setPuzzleIdentity(puzzle.puzzle_id||null);$("source-note").textContent="Curated "+n+"×"+n+" puzzle with unique solution";
 }
-function selectedDifficulty(){return LEVELS[Number($("difficulty").value)][0];}
+function selectedDifficulty(){return bankLevels[Number($("difficulty").value)][0];}
 function updateAvailability(){
  const size=String($("size").value),counts=metadata?.sizes?.[size],slider=$("difficulty");
  $("sizeOut").textContent=size+" × "+size;
+ slider.max=String(bankLevels.length-1);
  slider.disabled=!metadata;
  const key=selectedDifficulty(),count=counts?.[key]??0;
- $("difficultyOut").textContent=LEVELS[Number(slider.value)][1];
+ $("difficultyOut").textContent=bankLevels[Number(slider.value)][1];
  $("difficultyCount").textContent=!metadata?"Availability not loaded":count?count+" puzzles available":"Unavailable for this size and difficulty";
  $("new").disabled=!metadata||count===0;
  $("new").hidden=!metadata;
@@ -489,7 +496,7 @@ function updateAvailability(){
 }
 async function getApi(){if(!curatedApi)curatedApi=import(API_URL).catch(error=>{curatedApi=null;throw error});return curatedApi;}
 async function refreshMetadata(){
- const api=await getApi(),result=await api.getMetadata();
+ const api=await getApi(),result=await api.getMetadata(bankVersion);
  return result;
 }
 function withTimeout(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Curated request timed out")),ms);})]).finally(()=>clearTimeout(timer));}
@@ -516,7 +523,7 @@ async function start(timeout=10000,initialLoad=false){
    metadata=info;
    const difficulty=selectedDifficulty();
    if(!(info.sizes?.[String(size)]?.[difficulty]>0))throw Error("No curated puzzles for this selection");
-   return (await getApi()).getRandomPuzzle({size,difficulty});
+   return (await getApi()).getRandomPuzzle({size,difficulty,version:bankVersion});
   })(),timeout);
   if(id!==requestId)return;
   applyCurated(puzzle,size);showLocalControls(false);
@@ -866,7 +873,7 @@ function render(){
  $("domains").disabled=locked||!!mpCooldown;
  $("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;
 }
-function load(){try{const raw=$("puzzle").value.trim();if(/^v1:/.test(raw)){loadById(raw,10000,false,true);return;}const groups=[...raw.matchAll(/"([^"]*)"/g)].map(x=>x[1]);if(!groups.length)throw Error("Expected a quoted clue string.");const a=groups[0].trim().split(/\s+/).map(Number),size=a.length/4;if(!Number.isInteger(size)||size<4||size>9||a.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid clues or size.");const values=groups.length>1?groups[1].trim().split(/\s+/).map(Number):Array(size*size).fill(0);if(values.length!==size*size||values.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid grid.");// Validate the supplied grid before modifying the current game.
+function load(){try{const raw=$("puzzle").value.trim();if(/^v[12]:/.test(raw)){loadById(raw,10000,false,true);return;}const groups=[...raw.matchAll(/"([^"]*)"/g)].map(x=>x[1]);if(!groups.length)throw Error("Expected a quoted clue string.");const a=groups[0].trim().split(/\s+/).map(Number),size=a.length/4;if(!Number.isInteger(size)||size<4||size>9||a.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid clues or size.");const values=groups.length>1?groups[1].trim().split(/\s+/).map(Number):Array(size*size).fill(0);if(values.length!==size*size||values.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid grid.");// Validate the supplied grid before modifying the current game.
  const candidate=Array.from({length:size},(_,r)=>values.slice(r*size,(r+1)*size));
  for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(candidate[r][c]){
   for(let k=0;k<size;k++)if((k!==c&&candidate[r][k]===candidate[r][c])||(k!==r&&candidate[k][c]===candidate[r][c]))throw Error("Duplicate initial values.");
