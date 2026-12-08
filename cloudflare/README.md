@@ -37,7 +37,7 @@ Use Node.js 24 or later and run `npm ci` from the repository root. Authenticate
 with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
 Use `npx wrangler d1 list` to find the databases. On a new account, create
-`skyscraper-puzzles` for v1 and `skyscraper-puzzles-v2` for v2 with
+`skyscraper-puzzles` for v1 and `skyscraper-puzzles-v2-compact` for v2 with
 `npx wrangler d1 create`. Update the binding IDs in `wrangler.jsonc` and
 keep the v2 ID in `cloudflare/wrangler.v2-d1.jsonc` in sync.
 
@@ -48,7 +48,7 @@ in a fresh database. Save the seed to the ignored private directory.
 
 ```sh
 python3 cloudflare/import_puzzles.py /path/to/private/multiplayer.jsonl.gz \
-  --output cloudflare/private/v2-full.seed.sql --all
+  --output cloudflare/private/v2-compact.seed.sql --all
 ```
 
 Apply the schema and import on the dedicated v2 database before binding a
@@ -59,12 +59,15 @@ bank. A second import into the same table would collide with existing slots.
 ```sh
 npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.v2-d1.jsonc
 npx wrangler d1 execute DB --remote --config cloudflare/wrangler.v2-d1.jsonc \
-  --file=cloudflare/private/v2-full.seed.sql
+  --file=cloudflare/private/v2-compact.seed.sql
 ```
 
 The importer validates canonical grids against their clues and givens and
-relies on the source bank's uniqueness verification. It also accepts the
-staged v1 directory from SkyscraperSolver to reseed the original v1 table.
+relies on the source bank's uniqueness verification. V2 stores each ID as
+16 bytes. The puzzle payload packs two clue or solution digits per byte,
+followed by a bitmask of the given cells. The Worker reconstructs the
+givens from the solution when it loads a round. The importer also accepts
+the staged v1 directory from SkyscraperSolver to reseed the original v1 table.
 
 Production multiplayer uses v1 by default. Activating v2 is a separate
 rollout that changes the production binding and `PUZZLE_BANK_VERSION` only
@@ -78,7 +81,7 @@ node --test tests/*.test.cjs
 npm run test:multiplayer
 node cloudflare/build.mjs
 npx wrangler d1 execute DB --local --file=cloudflare/migrations-v2/0001_puzzles.sql
-npx wrangler d1 execute DB --local --file=cloudflare/private/v2-full.seed.sql
+npx wrangler d1 execute DB --local --file=cloudflare/private/v2-compact.seed.sql
 npx wrangler dev --var PUZZLE_BANK_VERSION:v2
 ```
 

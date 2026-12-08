@@ -51,8 +51,8 @@
     "d1_databases": [
       {
         "binding": "DB",
-        "database_name": "skyscraper-puzzles-v2",
-        "database_id": "ee587565-9e13-4dfb-b2a1-e5fe587915f1"
+        "database_name": "skyscraper-puzzles-v2-compact",
+        "database_id": "ddee4b62-f077-4501-b9e4-631508546246"
       }
     ],
     "durable_objects": {

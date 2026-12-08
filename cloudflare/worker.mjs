@@ -1,5 +1,6 @@
 import {DurableObject} from "cloudflare:workers";
 import {handleApi, puzzleBank, json} from "./api.mjs";
+import {unpackPuzzle} from "./puzzle-codec.mjs";
 import {matchesSolution, roomView, validHintLimit, consumeHint, hintView, grantHint, validPuzzleCount, roundPuzzles, playerProgress, playerPuzzle, validBoard} from "./validation.mjs";
 
 const DAY = 86_400_000;
@@ -381,9 +382,9 @@ export class GameRoom extends DurableObject {
       const slots = [...offsets].map(offset => offset + 1);
       const placeholders = slots.map(() => "?").join(",");
       const {results} = await this.env.DB.prepare(
-        `SELECT slot,size,difficulty,clues,givens,solution FROM ${table} WHERE size=? AND difficulty=? AND slot IN (${placeholders})`
+        `SELECT slot,size,difficulty,payload FROM ${table} WHERE size=? AND difficulty=? AND slot IN (${placeholders})`
       ).bind(size, difficulty, ...slots).all();
-      const bySlot = new Map(results.map(({slot, ...puzzle}) => [slot, puzzle]));
+      const bySlot = new Map(results.map(row => [row.slot, unpackPuzzle(row)]));
       puzzles = slots.map(slot => bySlot.get(slot));
     } else {
       puzzles = await Promise.all([...offsets].map(offset => this.env.DB.prepare(

@@ -4,6 +4,17 @@ const fs=require("node:fs");
 const path=require("node:path");
 const {execFileSync}=require("node:child_process");
 const root=path.resolve(__dirname,"..");
+test("packed 9x9 puzzles keep the odd digit padding separate from the given mask",async()=>{
+ const {unpackPuzzle}=await import("../cloudflare/puzzle-codec.mjs");
+ const clues="0".repeat(36),solution="123456789".repeat(9);
+ const digits=clues+solution+"0";
+ const mask="80"+"00".repeat(9)+"80";
+ const payload=Array.from(Buffer.from(digits+mask,"hex"));
+ assert.deepEqual(unpackPuzzle({size:9,difficulty:"extreme_5plus",payload}),{
+  size:9,difficulty:"extreme_5plus",clues,solution,givens:"1"+"0".repeat(79)+"9"
+ });
+ assert.throws(()=>unpackPuzzle({size:9,payload:payload.slice(1)}),/Invalid packed puzzle length/);
+});
 test("canonical comparison rejects malformed and different grids",async()=>{
  const {matchesSolution}=await import("../cloudflare/validation.mjs");
  const puzzle={size:4,solution:"1234234134124123"};

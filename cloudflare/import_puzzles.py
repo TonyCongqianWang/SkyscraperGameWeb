@@ -44,7 +44,16 @@ def record(p, n, level, version):
             *("".join(map(str,v)) for v in (clues,givens,sol)))
 
 def quote(v):
+    if isinstance(v, bytes):
+        return "X'" + v.hex() + "'"
     return str(v) if type(v) is int else "'" + v.replace("'","''") + "'"
+
+def pack_puzzle(clues, givens, solution):
+    digits = clues + solution
+    digits += "0" * (len(digits) % 2)
+    padding = -len(givens) % 8
+    mask = int("".join("0" if digit == "0" else "1" for digit in givens), 2)
+    return bytes.fromhex(digits) + (mask << padding).to_bytes((len(givens) + 7) // 8, "big")
 
 def v1_sample(directory, limit, rng):
     for path in sorted(directory.glob("size_*.json")):
@@ -101,7 +110,8 @@ def v2_records(puzzles):
         ids.add(puzzle_id)
         slots[size, level] += 1
         _, _, _, clues, givens, solution = record(puzzle, size, level, "v2")
-        yield (size, level, slots[size, level], puzzle_id, clues, givens, solution)
+        yield (size, level, slots[size, level], bytes.fromhex(puzzle_id[3:]),
+               pack_puzzle(clues, givens, solution))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -124,7 +134,7 @@ def main():
         if len({r[0] for r in records}) != len(records):
             raise ValueError("Duplicate puzzle IDs")
     elif args.bank.is_file() and args.bank.name.endswith(".jsonl.gz"):
-        insert = "INSERT INTO puzzles_v2(size,difficulty,slot,id,clues,givens,solution) VALUES"
+        insert = "INSERT INTO puzzles_v2(size,difficulty,slot,id,payload) VALUES"
         conflict = ""
         puzzles = v2_puzzles(args.bank)
         records = v2_records(puzzles if args.all else v2_sample(puzzles, args.per_category, rng))

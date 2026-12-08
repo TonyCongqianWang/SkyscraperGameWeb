@@ -724,7 +724,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.match(landing, /Play multiplayer/);
     for (const path of ["/cloudflare/worker.mjs", "/cloudflare/migrations/0001_puzzles.sql",
       "/cloudflare/migrations-v2/0001_puzzles.sql", "/cloudflare/private/puzzles.seed.sql",
-      "/cloudflare/private/v2-full.seed.sql", "/wrangler.jsonc"]) {
+      "/cloudflare/private/v2-compact.seed.sql", "/wrangler.jsonc"]) {
       const response = await fetch(worker.url + path, {redirect: "manual"});
       assert.equal(response.status, 404, path);
     }
@@ -746,8 +746,8 @@ test("v2 multiplayer uses its private table and supports Extreme+++++", {timeout
   localWrangler(state, "d1", "execute", "DB", "--command",
     `INSERT INTO puzzles VALUES ('legacy',4,'easy','${puzzle.clues}','${puzzle.givens}','${canonical}');
      INSERT INTO puzzles_v2 VALUES
-       (4,'extreme_5plus',1,'private-1','${puzzle.clues}','${puzzle.givens}','${canonical}'),
-       (4,'extreme_5plus',2,'private-2','${puzzle.clues}','0000000000000000','${canonical}');`);
+       (4,'extreme_5plus',1,X'00000000000000000000000000000001',X'${puzzle.clues}${canonical}3f3d'),
+       (4,'extreme_5plus',2,X'00000000000000000000000000000002',X'${puzzle.clues}${canonical}0000');`);
   worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v2");
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
     {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
@@ -759,5 +759,13 @@ test("v2 multiplayer uses its private table and supports Extreme+++++", {timeout
   const started = await host.read(phase("running"));
   assert.equal(started.settings.difficulty, "extreme_5plus");
   assert.equal(started.round.puzzleCount, 2);
+  const roundId = started.round.id;
+  assert.equal(started.round.puzzle.clues.join(""), puzzle.clues);
   verifyPublic(host.messages, host.token);
+  host.send({type:"submit", roundId, puzzleIndex:0, grid:solution});
+  await host.read(message => message.round?.completed === 1);
+  host.send({type:"advance", roundId, puzzleIndex:0});
+  const advanced = await host.read(message => message.round?.puzzleIndex === 1);
+  assert.deepEqual([started, advanced].map(message => message.round.puzzle.givens.join("")).sort(),
+    ["0000000000000000", puzzle.givens]);
 });
