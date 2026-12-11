@@ -75,8 +75,11 @@ fs.mkdirSync(output, { recursive: true });
       if (overlay.buttonRows.length===2 && overlay.buttonRows[1]===1 && overlay.buttonRows[0]===4)
         failures.push(name + ': ugly 4-1 gameplay button wrapping');
       await page.locator('#stats-toggle').click();
-      const unlocked = await page.locator('#undo').isEnabled();
-      if (!unlocked) failures.push(name + ': gameplay controls remain locked after hiding statistics');
+      const boardCell = page.locator('#board .cell').first();
+      if (!(await boardCell.isEnabled()))
+        failures.push(name + ': board remains locked after hiding statistics');
+      if (!(await page.locator('#undo').isDisabled()))
+        failures.push(name + ': Undo is enabled without an assignment to undo');
       const assist = page.getByRole('dialog', {name:'Assist Settings'});
       const assistToggle = page.locator('#domains');
       await assistToggle.click();
@@ -109,7 +112,7 @@ fs.mkdirSync(output, { recursive: true });
         });
         await page.locator('#new').click();
         await page.locator('#puzzle-id').filter({hasText:'assist-check'}).waitFor();
-        if (!(await assist.isVisible()) || !(await page.locator('#undo').isDisabled()))
+        if (!(await assist.isVisible()) || !(await boardCell.isDisabled()))
           failures.push(name + ': loading a new puzzle closed Assist Settings or unlocked the board');
         await assist.getByRole('radio', {name:'Off'}).check();
         await assist.getByRole('switch', {name:'Dead-end detection'}).click();
@@ -118,7 +121,7 @@ fs.mkdirSync(output, { recursive: true });
         await assist.getByRole('radio', {name:'Light'}).check();
       }
       await assistToggle.click();
-      if (await assist.isVisible() || !(await page.locator('#undo').isEnabled()))
+      if (await assist.isVisible() || !(await boardCell.isEnabled()))
         failures.push(name + ': Assist button did not close the panel and unlock the board');
       // Puzzle metadata must occupy the same space with or without an ID.
       const idLayout = await page.evaluate(() => {
