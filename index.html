@@ -373,8 +373,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p>
 </section>
 
-<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. Off allows replacement or erasure (enter the same height again); Light rejects unavailable heights briefly; Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo and Redo affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
-<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
+<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. Off lets you replace a height or erase it by entering the same height again. Backspace and Delete clear the selected height in Off. In Light and Full, they undo the last assignment when its cell is selected. Light rejects unavailable heights briefly. Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo and Redo affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
+<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo" disabled>Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo (<strong>r</strong>)</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
@@ -711,13 +711,19 @@ function updateNumberButton(button,value){
 
 const pencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
 
+function updateHistoryButtons(){
+ const locked=historyInputLocked();
+ const preview=showingSolution();
+ $("undo").disabled=locked||(!preview&&!history.length);
+ $("redo").disabled=locked||preview||!redoHistory.length;
+}
+
 function refreshInput(){
  for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
   updateNumberButton(button,Number(button.textContent));
  }
  const locked=!gameCanPlay()||!$("statistics").hidden;
- $("undo").disabled=locked||!!mpCooldown;
- $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ updateHistoryButtons();
  $("domains").disabled=!assistSettingsOpen()&&(locked||!!mpCooldown);
  $("show-solution").disabled=locked||!canShowSolution()||!!mpCooldown;
  $("pencil").disabled=locked||pencilLocked();
@@ -807,6 +813,24 @@ function setCell(value){
   return setStatus("That height is unavailable here.");
  }
  if(assistMode==="off"&&grid[r][c]===value)value=0;
+ applyAssignment(r,c,value);
+}
+function removeSelectedCell(){
+ if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
+ if(assistMode!=="off"){
+  if(selected>=0&&moves.at(-1)?.index===selected)undoMove();
+  else setStatus("Only the last assignment can be removed.");
+  return;
+ }
+ if(selected<0)return;
+ const r=Math.floor(selected/n),c=selected%n;
+ if(initial[r][c])return setStatus("Given cells cannot be changed.");
+ if(!grid[r][c])return;
+ confirmLoad();
+ applyAssignment(r,c,0);
+ closePicker();
+}
+function applyAssignment(r,c,value){
  recordMove({index:selected,value});lastMove=selected;grid[r][c]=value;wrongAssignments.delete(selected);checked.clear();
  isInfeasible=evaluateState();
  if(!stats.frozen){if(isInfeasible)stats.deadEnds++;}
@@ -906,8 +930,7 @@ function render(){
  $("domains").textContent="Assist: "+assistLabel(assistMode);
  const locked=!$("statistics").hidden||!gameCanPlay()||showingSolution();
  if(locked){b.querySelectorAll("button").forEach(button=>button.disabled=true);pad.querySelectorAll("button").forEach(button=>button.disabled=true);}
- $("undo").disabled=!$("statistics").hidden||!gameCanPlay()||!!mpCooldown;
- $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ updateHistoryButtons();
  $("pencil").disabled=locked||pencilLocked();
  const settingsOpen=assistSettingsOpen();
  $("domains").disabled=!settingsOpen&&(locked||!!mpCooldown);
@@ -923,11 +946,16 @@ function load(){try{const raw=$("puzzle").value.trim();if(/^v[12]:/.test(raw)){l
  }
  const previous=capturePuzzle();confirmLoad();
  n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render();if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
-$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)undoMove();};$("redo").onclick=()=>{if(gameCanPlay()&&!mpCooldown)redoMove();};$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
+$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=undoMove;$("redo").onclick=redoMove;$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
+function historyInputLocked(){
+ return !gameCanPlay()||!$("statistics").hidden||!!mpCooldown;
+}
 function undoMove(){
+ if(historyInputLocked())return;
+ const preview=showingSolution();
+ if(!preview&&!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");
  confirmLoad();
- if(showingSolution()){hideSolution();return;}
- if(!history.length)return setStatus(isInfeasible?"The initial puzzle is infeasible; load a different puzzle.":"Nothing to undo.");
+ if(preview){hideSolution();return;}
  const invalid=isInfeasible,move=moves.pop();
  redoHistory.push({state:snapshotState(),move,lastMove,checked:new Set(checked)});
  restoreState(history.pop());
@@ -942,7 +970,8 @@ function undoMove(){
  else setStatus(invalid?(assistMode==="off"?"Invalid move undone.":"Invalid move undone. That height is now ruled out for this cell."):"Move undone.");
 }
 function redoMove(){
- if(!redoHistory.length||showingSolution())return;
+ if(historyInputLocked()||showingSolution())return;
+ if(!redoHistory.length)return setStatus("Nothing to redo.");
  confirmLoad();const entry=redoHistory.pop();history.push(snapshotState());restoreState(entry.state);
  moves.push(entry.move);lastMove=entry.lastMove;checked=entry.checked;
  isInfeasible=evaluateState();closePicker();render();
@@ -1040,8 +1069,10 @@ function finishPencilKey(restoreOnBlur=false){
   setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");
  }
 }
-document.addEventListener("keydown",e=>{if(assistSettingsOpen()){if(e.key==="Escape")showAssistSettings(false);return;}if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key==="Backspace"){e.preventDefault();$("undo").click();return;}if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if(e.key==="Delete"){$("undo").click()}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){$("redo").click();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){$("undo").click();e.preventDefault()}});
-document.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="t")finishPencilKey();if(e.key.toLowerCase()==="u"&&undoKeyDownAt!==null){const pressedAt=undoKeyDownAt;undoKeyDownAt=null;if(performance.now()-pressedAt<250&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&$("statistics").hidden&&!["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))$("undo").click();}});
+document.addEventListener("keydown",e=>{if(assistSettingsOpen()){if(e.key==="Escape")showAssistSettings(false);return;}if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if(e.key.toLowerCase()==="u"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if(e.key.toLowerCase()==="r"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)redoMove();return;}
+ if(e.key==="Backspace"||e.key==="Delete"){e.preventDefault();if(!e.repeat)removeSelectedCell();return;}
+ if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){redoMove();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){undoMove();e.preventDefault()}});
+document.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="t")finishPencilKey();if(e.key.toLowerCase()==="u"&&undoKeyDownAt!==null){const pressedAt=undoKeyDownAt;undoKeyDownAt=null;if(performance.now()-pressedAt<250&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&$("statistics").hidden&&!["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))undoMove();}});
 window.addEventListener("blur",()=>{finishPencilKey(true);undoKeyDownAt=null;});
 updateAvailability();beginStartup();
 </script></body></html>
