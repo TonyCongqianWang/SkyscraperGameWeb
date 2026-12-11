@@ -120,7 +120,7 @@ test('U only triggers Undo on a quick key release, not keydown or hold', () => {
   assert.match(script, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
   assert.match(script, /if\(e\.key\.toLowerCase\(\)==="u"&&undoKeyDownAt!==null\)/);
   assert.match(script, /performance\.now\(\)-pressedAt<250/);
-  assert.match(script, /\$\("undo"\)\.click\(\)/);
+  assert.match(script, /pressedAt<250[^\n]+undoMove\(\)/);
   assert.match(script, /finishPencilKey\(true\);undoKeyDownAt=null/);
   assert.match(script, /if\(\["TEXTAREA","INPUT","SELECT"\]\.includes\(document\.activeElement\?\.tagName\)\)return;/);
 });

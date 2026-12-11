@@ -45,7 +45,7 @@ test("solution viewing preserves assignment history, redo, selection and undo co
     extract('let solutionView=null;','function emptyPlayerGrid'),
     extract('function isWrongAssignment','function setCell'),
     extract('function showSolution()','function checkOne'),
-    extract('function undoMove()','function closePicker')
+    extract('function historyInputLocked()','function closePicker')
   ].join('\n');
   const context=vm.createContext({structuredClone});
   vm.runInContext(`
@@ -53,18 +53,22 @@ test("solution viewing preserves assignment history, redo, selection and undo co
       invalidCandidates=new Map(),wrongAssignments=new Map(),checked=new Set([1]),lastMove=-1,selected=0,
       isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]},assistMode="off",
       stats={frozen:false,undos:0,solutionPeeked:false},mpCooldown=null;
-    const $=()=>({hidden:true}),confirmLoad=()=>{},canShowSolution=()=>true,isSolved=()=>false,
-      closePicker=()=>{},render=()=>{},setStatus=()=>{},evaluateState=()=>false,diagnosticMessage=()=>"",
+    let status="";
+    const $=()=>({hidden:true}),gameCanPlay=()=>true,confirmLoad=()=>{},canShowSolution=()=>true,isSolved=()=>false,
+      closePicker=()=>{},render=()=>{},setStatus=text=>{status=text;},evaluateState=()=>false,diagnosticMessage=()=>"",
       undoRequired=()=>{},freezeStatistics=()=>{};
     ${sources}
     globalThis.api={
       put(index,value){recordMove({index,value});grid[Math.floor(index/n)][index%n]=value;lastMove=index;selected=index;},
-      undo:undoMove,redo:redoMove,show:showSolution,showing:showingSolution,
+      undo:undoMove,redo:redoMove,show:showSolution,showing:showingSolution,status:()=>status,
       read:()=>JSON.stringify({grid,history:history.length,redo:redoHistory.length,moves,lastMove,selected,undos:stats.undos,peeked:stats.solutionPeeked}),
       wrong:index=>wrongAssignments.get(index),yellow:solutionMismatch
     };
   `,context);
   const a=context.api,read=()=>JSON.parse(a.read());
+  const fresh=read();
+  a.undo();assert.equal(a.status(),"Nothing to undo.");assert.deepEqual(read(),fresh);
+  a.redo();assert.equal(a.status(),"Nothing to redo.");assert.deepEqual(read(),fresh);
   a.put(0,2);a.put(1,1);a.undo();
   const prior=read();
   assert.equal(prior.undos,1);assert.equal(prior.redo,1);
