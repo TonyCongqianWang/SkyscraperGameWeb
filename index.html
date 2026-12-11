@@ -374,7 +374,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </section>
 
 <section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square and enter a number, or double-click it for a picker. Click a clue to check its view. Off lets you replace a height or erase it by entering the same height again. Backspace and Delete clear the selected height in Off. In Light and Full, they undo the last assignment when its cell is selected. Light rejects unavailable heights briefly. Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo and Redo affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
-<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo">Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo (<strong>r</strong>)</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
+<div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo" disabled>Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo (<strong>r</strong>)</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
@@ -711,13 +711,19 @@ function updateNumberButton(button,value){
 
 const pencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
 
+function updateHistoryButtons(){
+ const locked=!gameCanPlay()||!$("statistics").hidden||!!mpCooldown;
+ const preview=showingSolution();
+ $("undo").disabled=locked||(!preview&&!history.length);
+ $("redo").disabled=locked||preview||!redoHistory.length;
+}
+
 function refreshInput(){
  for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
   updateNumberButton(button,Number(button.textContent));
  }
  const locked=!gameCanPlay()||!$("statistics").hidden;
- $("undo").disabled=locked||!!mpCooldown;
- $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ updateHistoryButtons();
  $("domains").disabled=!assistSettingsOpen()&&(locked||!!mpCooldown);
  $("show-solution").disabled=locked||!canShowSolution()||!!mpCooldown;
  $("pencil").disabled=locked||pencilLocked();
@@ -813,7 +819,7 @@ function removeSelectedCell(){
  if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
  if(assistMode!=="off"){
   if(selected>=0&&moves.at(-1)?.index===selected)undoMove();
-  else setStatus("Only the last assignment can be removed. Select that cell or use Undo.");
+  else setStatus("Only the last assignment can be removed.");
   return;
  }
  if(selected<0)return;
@@ -924,8 +930,7 @@ function render(){
  $("domains").textContent="Assist: "+assistLabel(assistMode);
  const locked=!$("statistics").hidden||!gameCanPlay()||showingSolution();
  if(locked){b.querySelectorAll("button").forEach(button=>button.disabled=true);pad.querySelectorAll("button").forEach(button=>button.disabled=true);}
- $("undo").disabled=!$("statistics").hidden||!gameCanPlay()||!!mpCooldown;
- $("redo").disabled=locked||!!mpCooldown||!redoHistory.length;
+ updateHistoryButtons();
  $("pencil").disabled=locked||pencilLocked();
  const settingsOpen=assistSettingsOpen();
  $("domains").disabled=!settingsOpen&&(locked||!!mpCooldown);

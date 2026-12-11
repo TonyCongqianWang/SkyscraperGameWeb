@@ -114,7 +114,7 @@ test('tap T is permanent; hold T is temporary, without using key-repeat events',
 });
 
 test('U only triggers Undo on a quick key release, not keydown or hold', () => {
-  assert.match(html, /id="undo">Undo \(<strong>u<\/strong>\)<\/button>/);
+  assert.match(html, /id="undo" disabled>Undo \(<strong>u<\/strong>\)<\/button>/);
   assert.doesNotMatch(html, /↶ Undo/);
   assert.match(script, /e\.key\.toLowerCase\(\)==="u"&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
   assert.match(script, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
