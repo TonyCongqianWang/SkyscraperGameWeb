@@ -610,6 +610,18 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     const previous=await page.evaluate(()=>puzzleText());
     await page.locator("#edit-puzzle").click();
     assert.match(await page.locator("#editor-warning").textContent(),/discards your current solving progress/);
+    const originalViewport=page.viewportSize();
+    for(const viewport of [originalViewport,{width:320,height:640}]){
+      await page.setViewportSize(viewport);
+      const cancel=await page.locator("#editor-cancel").boundingBox();
+      const confirm=await page.locator("#editor-confirm").boundingBox();
+      assert.ok(cancel&&confirm);
+      assert.ok(Math.abs(cancel.y-confirm.y)<1,"dialog buttons share a top edge");
+      assert.ok(Math.abs(cancel.height-confirm.height)<1,"dialog buttons share a height");
+      assert.ok(Math.abs(cancel.width-confirm.width)<1,"dialog buttons share a width");
+      assert.ok(cancel.x+cancel.width<confirm.x,"dialog buttons are side by side without overlap");
+    }
+    await page.setViewportSize(originalViewport);
     await page.locator("#editor-cancel").click();
     assert.equal(await page.evaluate(()=>puzzleText()),previous);
     await page.locator("#edit-puzzle").click();

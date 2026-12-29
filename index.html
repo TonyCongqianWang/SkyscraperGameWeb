@@ -348,7 +348,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .pad button:not(:disabled):hover,.actions button:not(:disabled):not([aria-pressed="true"]):hover,.picker-pad button:not(:disabled):hover{background:var(--theme-sand-strong)}
 #puzzle-editor{width:min(90vw,390px);background:var(--theme-panel);color:var(--theme-text);border:1px solid var(--theme-border);border-radius:14px;padding:20px}
 #puzzle-editor::backdrop{background:#0007}
-#puzzle-editor .actions button{flex:1}
+#puzzle-editor .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:8px;margin:16px 0 0;width:100%}
+#puzzle-editor .actions button{grid-column:auto;justify-self:stretch;width:100%;min-width:0;margin:0;min-height:44px;padding:8px 10px}
 #editor-actions[hidden]{display:none}
 body.editing-puzzle .game-panel > .actions:not(#editor-actions),body.editing-puzzle .game-meta{display:none}
 body.editing-puzzle .board button{cursor:pointer}
