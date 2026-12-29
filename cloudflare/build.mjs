@@ -8,10 +8,18 @@ const [original, css, lobby, client, nicknames] = await Promise.all([
   read("nicknames.json").then(JSON.parse)
 ]);
 
+// Allow formatting between tokens, but keep quoted attribute/string values intact.
+function flexibleHook(marker) {
+  const tokens = marker.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\w-]+|[^\s]/g);
+  return new RegExp(tokens.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("\\s*"), "g");
+}
+
 function replaceOnce(html, marker, replacement) {
-  const count = typeof marker === "string" ? html.split(marker).length - 1 : [...html.matchAll(marker)].length;
+  const pattern = typeof marker === "string" ? flexibleHook(marker) : marker;
+  const count = [...html.matchAll(pattern)].length;
   if (count !== 1) throw Error("Expected one game integration hook for " + marker);
-  return html.replace(marker, replacement);
+  return html.replace(pattern, replacement);
 }
 
 let multiplayer = original;
@@ -32,9 +40,9 @@ patch("</aside></div><footer>", () => "</aside>" + lobby + "</div><footer>");
 // Keep the multiplayer document on its own puzzle lifecycle. The generator and
 // loading functions remain in the shared source, but are never entered here.
 for (const name of ["startLocal", "start", "loadById", "load", "undoLoad"]) {
-  patch(new RegExp("function " + name + "\\([^)]*\\)\\s*\\{", "g"), signature => signature + "return;");
+  patch(new RegExp("function\\s+" + name + "\\s*\\([^)]*\\)\\s*\\{", "g"), signature => signature + "return;");
 }
-patch(/function elapsedCentiseconds\(\)\s*\{[^}]*\}/g,
+patch(/function\s+elapsedCentiseconds\s*\(\s*\)\s*\{[^}]*\}/g,
   "function elapsedCentiseconds(){return mpElapsed();}");
 patch("if(solved)freezeStatistics();", "if(solved)mpSubmit();");
 patch('if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}', 'if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");mpSubmit();}');

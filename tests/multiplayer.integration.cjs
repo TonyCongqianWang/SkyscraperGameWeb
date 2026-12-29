@@ -294,6 +294,90 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(finished.round.details.find(r=>r.playerId===joined.you).puzzles.length,2);
   });
 
+  await t.test("singleplayer keyboard navigation and focus across real renders", async b => {
+    const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
+      args: ["--no-sandbox"]});
+    b.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.route("https://tonycongqianwang.github.io/**", route => route.abort());
+    await page.goto(worker.url + "/");
+    await page.locator("#board .cell").first().waitFor();
+    const fixture = '"' + Array(16).fill(0).join(" ") + '"';
+    const fresh = async () => {
+      await page.evaluate(fixture => {
+        confirmLoad();
+        document.getElementById("puzzle").value = fixture;
+        load();
+      }, fixture);
+      assert.equal(await page.evaluate(() => selected), -1);
+      assert.equal(await page.locator("#board .cell:focus").count(), 0);
+    };
+    const expectCell = async index => {
+      assert.equal(await page.evaluate(() => selected), index);
+      assert.equal(await page.locator("#board .cell").nth(index).evaluate(
+        el => document.activeElement === el), true);
+    };
+    for (const [key, index] of [["ArrowUp",0],["ArrowDown",4],["ArrowLeft",0],["ArrowRight",1]]) {
+      await fresh();
+      await page.keyboard.press(key);
+      await expectCell(index);
+    }
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expectCell(0);
+    await page.evaluate(() => selectAssist("off"));
+    await page.keyboard.press("1");
+    await expectCell(0);
+    await page.keyboard.press("2");
+    await expectCell(0);
+    await page.keyboard.press("Delete");
+    await expectCell(0);
+    await page.keyboard.press("t");
+    await expectCell(0);
+    await page.keyboard.press("3");
+    await expectCell(0);
+    await page.keyboard.press("3");
+    await expectCell(0);
+    await page.keyboard.press("t");
+    await expectCell(0);
+    await page.keyboard.press("1");
+    await page.keyboard.press("-");
+    await expectCell(0);
+    await page.keyboard.press("+");
+    await expectCell(0);
+    await page.keyboard.press("Control+z");
+    await expectCell(0);
+    await page.keyboard.press("Control+Shift+z");
+    await expectCell(0);
+
+    // A clamped arrow must close the picker and return focus to the cell.
+    await page.locator("#board .cell").first().dblclick();
+    assert.equal(await page.locator("#picker").isVisible(), true);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await page.locator("#picker").isVisible(), false);
+    await expectCell(0);
+    await page.locator("#board .cell").first().dblclick();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.locator("#picker").isVisible(), false);
+    await expectCell(1);
+    await page.locator("#board .cell").nth(1).dblclick();
+    await page.keyboard.press("Escape");
+    await expectCell(1);
+
+    // Native form controls and Tab navigation must not lose focus on render.
+    await page.locator("#puzzle").focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("+");
+    await page.evaluate(() => render());
+    assert.equal(await page.locator("#puzzle:focus").count(), 1);
+    assert.equal(await page.evaluate(() => selected), 1);
+    await page.locator("#board .cell").nth(1).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator("#board .cell").nth(1).evaluate(
+      el => document.activeElement === el), false);
+    await fresh();
+  });
+
   await t.test("desktop and mobile gameplay, ranking updates, and refresh", async b => {
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
       args: ["--no-sandbox"]});
@@ -358,6 +442,17 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await bob.locator("#board .cell").count(), 0);
     await bob.locator("#mp-game").waitFor();
     await alice.locator("#mp-game").waitFor();
+    assert.equal(await alice.evaluate(() => selected), -1);
+    assert.equal(await alice.locator("#board .cell:focus").count(), 0);
+    await alice.keyboard.press("ArrowRight");
+    assert.equal(await alice.evaluate(() => selected), 1);
+    await alice.keyboard.press("ArrowDown");
+    assert.equal(await alice.evaluate(() => selected), 5);
+    assert.equal(await alice.locator("#board .cell").nth(5).evaluate(
+      el => document.activeElement === el), true);
+    await alice.evaluate(() => render());
+    assert.equal(await alice.locator("#board .cell").nth(5).evaluate(
+      el => document.activeElement === el), true);
     for (const page of [alice, bob]) {
       assert.equal(await page.locator("#domains").isVisible(), false);
       assert.equal(await page.locator("#pencil").isVisible(), true);

@@ -113,29 +113,8 @@ test('tap T is permanent; hold T is temporary, without using key-repeat events',
   assert.match(helper, /performance\.now\(\)-pencilKeyDownAt>=250/);
   assert.match(helper, /pencilMode=pencilKeyOriginalMode/);
   assert.match(keyboardSource, /document\.addEventListener\("keyup",e=>\{if\(e\.key\.toLowerCase\(\)==="t"\)finishPencilKey\(\);/);
-  assert.match(keyboardSource, /window\.addEventListener\("blur",\(\)=>\{finishPencilKey\(true\);undoKeyDownAt=null;\}\)/);
+  assert.match(keyboardSource, /window\.addEventListener\("blur",\(\)=>\{finishPencilKey\(true\);pendingUndo=null;\}\)/);
   assert.doesNotMatch(helper,/event\.repeat|e\.repeat/);
-});
-
-test('U only triggers Undo on a quick key release, not keydown or hold', () => {
-  assert.match(html, /id="undo" disabled>Undo \(<strong>u<\/strong>\)<\/button>/);
-  assert.doesNotMatch(html, /↶ Undo/);
-  assert.match(keyboardSource, /\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
-  assert.match(keyboardSource, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
-  assert.match(keyboardSource, /if\(\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&undoKeyDownAt!==null\)/);
-  assert.match(keyboardSource, /performance\.now\(\)-pressedAt<250/);
-  assert.match(keyboardSource, /pressedAt<250[^\n]+undoMove\(\)/);
-  assert.match(keyboardSource, /finishPencilKey\(true\);undoKeyDownAt=null/);
-  assert.match(keyboardSource, /if\(\["TEXTAREA","INPUT","SELECT"\]\.includes\(document\.activeElement\?\.tagName\)\)return;/);
-});
-
-test('short U press undoes once; held U and lost focus cancel', () => {
-  const helper=keyboardSource;
-  assert.match(helper, /!e\.repeat\|\|assistMode!=="light"/);
-  // The key is only recorded on keydown; it is consumed and cleared on keyup.
-  assert.match(helper, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
-  assert.match(helper, /const\s*pressedAt=undoKeyDownAt;undoKeyDownAt=null/);
-  assert.match(helper, /if\(performance\.now\(\)-pressedAt<250/);
 });
 
 test('Assist button labels the active level and toggles the board panel', () => {
@@ -155,7 +134,7 @@ test('singleplayer action order, shared switch and ternary assist statistics', (
   assert.match(script, /stat-domains"\)\.textContent=assistLabel\(stats\.domainAssist\)/);
 });
 
-test('arrow navigation selects top-left initially, moves one cell and clamps edges', () => {
+test('arrow navigation moves from virtual top-left and clamps edges', () => {
   const helper=sourceBetween('function moveSelection(key)', '\nlet pencilKeyDownAt = null');
   const context=vm.createContext({});
   vm.runInContext(`
@@ -170,8 +149,12 @@ test('arrow navigation selects top-left initially, moves one cell and clamps edg
       focus:()=>focused,lock:()=>{locked=true}};
   `,context);
   const a=context.api;
-  assert.equal(a.move('ArrowRight'),true);
-  assert.equal(a.get(),0);
+  for (const [key, index] of [['ArrowUp',0],['ArrowDown',4],['ArrowLeft',0],['ArrowRight',1]]) {
+    a.select(-1);
+    assert.equal(a.move(key),true);
+    assert.equal(a.get(),index);
+  }
+  a.select(0);
   a.move('ArrowUp'); assert.equal(a.get(),0);
   a.move('ArrowLeft'); assert.equal(a.get(),0);
   a.move('ArrowRight'); assert.equal(a.get(),1);
@@ -188,17 +171,18 @@ test('plus and minus are aliases for existing history keyboard handlers', () => 
   const helper=sourceBetween('document.addEventListener("keydown", e => {', '\nupdateAvailability();beginStartup();');
   const context=vm.createContext({});
   vm.runInContext(`
-    let undoKeyDownAt=null,now=0,undos=0,redos=0,arrows=0;
-    const handlers={},document={activeElement:{tagName:"BODY"},addEventListener:(k,fn)=>handlers[k]=fn},
+    let pendingUndo=null,now=0,undos=0,redos=0,arrows=0,locked=false,assistMode="light",n=4;
+    const undoKeyId=e=>e.code||e.key.toLowerCase();
+    const handlers={},document={activeElement:{tagName:"BODY",closest:()=>null},addEventListener:(k,fn)=>handlers[k]=fn},
       window={addEventListener:(k,fn)=>handlers[k]=fn},performance={now:()=>now};
-    const $=()=>({hidden:true}),assistSettingsOpen=()=>false,finishPencilKey=()=>{},
+    const $=()=>({hidden:true}),assistSettingsOpen=()=>false,historyInputLocked=()=>locked,finishPencilKey=()=>{},
       undoMove=()=>{undos++},redoMove=()=>{redos++},moveSelection=()=>{arrows++;return true};
     ${helper}
     globalThis.api={fire:(type,key,options={})=>{
       let prevented=false;
       handlers[type]({key,preventDefault:()=>{prevented=true},...options});
       return prevented;
-    },time:t=>{now=t},counts:()=>[undos,redos,arrows],input:()=>{document.activeElement.tagName="INPUT"}};
+    },time:t=>{now=t},counts:()=>[undos,redos,arrows],input:()=>{document.activeElement.tagName="INPUT"},lock:()=>{locked=true}};
   `,context);
   const a=context.api;
   assert.equal(a.fire('keydown','-'),true);
@@ -211,6 +195,24 @@ test('plus and minus are aliases for existing history keyboard handlers', () => 
   assert.equal(a.fire('keydown','ArrowRight'),true);
   a.fire('keydown','+',{ctrlKey:true});
   assert.deepEqual([...a.counts()],[1,1,1]);
-  a.input();a.fire('keydown','ArrowRight');a.fire('keydown','+');
+  // Releasing an overlapping alias cannot consume the first press.
+  a.time(600);a.fire('keydown','u',{code:'KeyU'});
+  a.fire('keydown','-',{code:'Minus'});a.fire('keyup','-',{code:'Minus'});
   assert.deepEqual([...a.counts()],[1,1,1]);
+  a.time(700);a.fire('keyup','u',{code:'KeyU'});
+  assert.deepEqual([...a.counts()],[2,1,1]);
+  // Opposite release order, plus a repeated keydown after owner release.
+  a.time(800);a.fire('keydown','-',{code:'NumpadSubtract'});
+  a.fire('keydown','u',{code:'KeyU'});
+  a.fire('keyup','-',{code:'NumpadSubtract'});
+  a.fire('keydown','u',{code:'KeyU',repeat:true});a.fire('keyup','u',{code:'KeyU'});
+  assert.deepEqual([...a.counts()],[3,1,1]);
+  a.time(900);a.fire('keydown','u',{code:'KeyU'});
+  a.time(1150);a.fire('keydown','u',{code:'KeyU',repeat:true});a.fire('keyup','u',{code:'KeyU'});
+  a.fire('keydown','-',{code:'Minus'});a.fire('blur','');a.fire('keyup','-',{code:'Minus'});
+  assert.deepEqual([...a.counts()],[3,1,1]);
+  a.fire('keydown','-',{ctrlKey:true});a.fire('keyup','-');
+  a.lock();a.fire('keydown','-');a.fire('keyup','-');
+  a.input();a.fire('keydown','ArrowRight');a.fire('keydown','+');
+  assert.deepEqual([...a.counts()],[3,1,1]);
 });

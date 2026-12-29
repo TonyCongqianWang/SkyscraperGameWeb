@@ -914,6 +914,8 @@ function isCellDoubleClick(index,now,pointerType){
 }
 function render(){
  const solved=isSolved(),b=$("board");
+ const active = document.activeElement;
+ const focusedCell = b.contains(active) && active.matches(".cell");
  b.style.setProperty("--n",n);b.style.setProperty("--count",n+2);b.replaceChildren();$("heading").textContent="Skyscrapers";
  function blank(){const e=document.createElement("span");e.className="blank";b.append(e)}
  function clue(i){const e=document.createElement("button");e.className="clue"+(diagnostics.clues.includes(i)?" violated":"")+(!clues[i]?" unused":"")+((solved||checked.has(i))?" "+(visible(getLine(Math.floor(i/n),i%n))===clues[i]?"ok":"pending"):"");e.textContent=clues[i]||"";e.disabled=!clues[i];e.setAttribute("aria-label","Check clue "+(i+1));e.onclick=()=>checkOne(i);b.append(e)}
@@ -972,6 +974,11 @@ function render(){
  $("stats-toggle").disabled=settingsOpen;
  $("help-toggle").disabled=settingsOpen;
  if(settingsOpen)renderAssistOptions();
+ // Only restore board focus if a cell owned it before the DOM was replaced.
+ // A fresh puzzle has no selection; dialogs and other controls retain focus.
+ if (focusedCell && selected >= 0 && !locked && document.activeElement === document.body) {
+  b.querySelectorAll(".cell")[selected]?.focus({preventScroll: true});
+ }
  $("show-solution").disabled=settingsOpen||!$("statistics").hidden||!canShowSolution()||!!mpCooldown;
 }
 function load(){try{const raw=$("puzzle").value.trim();if(/^v[12]:/.test(raw)){loadById(raw,10000,false,true);return;}const groups=[...raw.matchAll(/"([^"]*)"/g)].map(x=>x[1]);if(!groups.length)throw Error("Expected a quoted clue string.");const a=groups[0].trim().split(/\s+/).map(Number),size=a.length/4;if(!Number.isInteger(size)||size<4||size>9||a.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid clues or size.");const values=groups.length>1?groups[1].trim().split(/\s+/).map(Number):Array(size*size).fill(0);if(values.length!==size*size||values.some(v=>!Number.isInteger(v)||v<0||v>size))throw Error("Invalid grid.");// Validate the supplied grid before modifying the current game.
@@ -1014,7 +1021,16 @@ function redoMove(){
  if(isSolved()){setStatus("✓ Solved! All rows, columns and clues match.");freezeStatistics();}
  else setStatus("Move redone.");
 }
-function closePicker(){resetCellClick();$("picker").hidden=true}
+function closePicker(restoreFocus = true) {
+ resetCellClick();
+ const picker = $("picker");
+ const hadFocus = !picker.hidden && picker.contains(document.activeElement);
+ picker.hidden = true;
+ if (restoreFocus && hadFocus && selected >= 0 && gameCanPlay() &&
+     !showingSolution() && $("statistics").hidden) {
+  $("board").querySelectorAll(".cell")[selected]?.focus({preventScroll: true});
+ }
+}
 function openPicker(i){
  if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
  if(isInfeasible)return undoRequired();
@@ -1035,7 +1051,7 @@ $("picker-close").onclick=closePicker;
 document.addEventListener("pointerdown",e=>{
  if(!e.target.closest("#board .cell")){
   resetCellClick();
-  if(!$("picker").hidden&&!$("picker").contains(e.target))closePicker();
+  if(!$("picker").hidden&&!$("picker").contains(e.target))closePicker(false);
  }else if(e.isPrimary&&e.button===0){
   cellPointerType=e.pointerType||"mouse";
  }else resetCellClick();
@@ -1097,18 +1113,18 @@ function moveSelection(key) {
  if (!gameCanPlay() || showingSolution() || mpCooldown ||
      !$("statistics").hidden || grid.length !== n) return false;
 
- let next = 0;
- if (selected >= 0 && selected < n * n) {
-  let r = Math.floor(selected / n), c = selected % n;
-  if (key === "ArrowUp") r = Math.max(0, r - 1);
-  if (key === "ArrowDown") r = Math.min(n - 1, r + 1);
-  if (key === "ArrowLeft") c = Math.max(0, c - 1);
-  if (key === "ArrowRight") c = Math.min(n - 1, c + 1);
-  next = r * n + c;
- }
+ const origin = selected >= 0 && selected < n * n ? selected : 0;
+ let r = Math.floor(origin / n), c = origin % n;
+ if (key === "ArrowUp") r = Math.max(0, r - 1);
+ if (key === "ArrowDown") r = Math.min(n - 1, r + 1);
+ if (key === "ArrowLeft") c = Math.max(0, c - 1);
+ if (key === "ArrowRight") c = Math.min(n - 1, c + 1);
+ const next = r * n + c;
+
+ // An arrow dismisses the picker even if movement is clamped at an edge.
+ closePicker(false);
  if (next !== selected) {
   confirmLoad();
-  closePicker();
   selected = next;
   render();
   const r = Math.floor(next / n), c = next % n;
@@ -1118,7 +1134,11 @@ function moveSelection(key) {
  return true;
 }
 
-let pencilKeyDownAt = null, pencilKeyOriginalMode = false, undoKeyDownAt = null;
+let pencilKeyDownAt = null, pencilKeyOriginalMode = false;
+let pendingUndo = null;
+
+// Physical codes distinguish the main keyboard and numeric keypad aliases.
+const undoKeyId = e => e.code || e.key.toLowerCase();
 
 function finishPencilKey(restoreOnBlur = false) {
  if (pencilKeyDownAt === null) return;
@@ -1148,6 +1168,7 @@ document.addEventListener("keydown", e => {
  if (!$("statistics").hidden) return;
  if (["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement?.tagName)) return;
  if (document.activeElement?.isContentEditable) return;
+ if (document.activeElement?.closest("dialog, #help-popup")) return;
 
  if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
@@ -1169,7 +1190,10 @@ document.addEventListener("keydown", e => {
  if ((e.key.toLowerCase() === "u" || e.key === "-") &&
      !e.ctrlKey && !e.metaKey && !e.altKey) {
   e.preventDefault();
-  if (undoKeyDownAt === null) undoKeyDownAt = performance.now();
+  // The first physical key owns the operation until released or blurred.
+  if (!e.repeat && pendingUndo === null && !historyInputLocked()) {
+   pendingUndo = {key: undoKeyId(e), pressedAt: performance.now()};
+  }
   return;
  }
  if ((e.key.toLowerCase() === "r" || e.key === "+") &&
@@ -1198,20 +1222,21 @@ document.addEventListener("keydown", e => {
 
 document.addEventListener("keyup", e => {
  if (e.key.toLowerCase() === "t") finishPencilKey();
- if ((e.key.toLowerCase() === "u" || e.key === "-") && undoKeyDownAt !== null) {
-  const pressedAt = undoKeyDownAt;
-  undoKeyDownAt = null;
+ if (pendingUndo !== null && undoKeyId(e) === pendingUndo.key) {
+  const {pressedAt} = pendingUndo;
+  pendingUndo = null;
   if (performance.now() - pressedAt < 250 &&
       !e.ctrlKey && !e.metaKey && !e.altKey &&
-      $("statistics").hidden &&
+      !assistSettingsOpen() && !historyInputLocked() &&
       !["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement?.tagName) &&
-      !document.activeElement?.isContentEditable) undoMove();
+      !document.activeElement?.isContentEditable &&
+      !document.activeElement?.closest("dialog, #help-popup")) undoMove();
  }
 });
 
 window.addEventListener("blur", () => {
  finishPencilKey(true);
- undoKeyDownAt = null;
+ pendingUndo = null;
 });
 updateAvailability();beginStartup();
 </script></body></html>
