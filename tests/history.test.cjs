@@ -83,7 +83,7 @@ test("solution viewing preserves assignment history, redo, selection and undo co
 
 test("double-clicks require the same cell and input type, with device-specific windows",()=>{
   const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
-  const source=html.slice(html.indexOf("const CELL_DOUBLE_CLICK_MS="),html.indexOf("function render(){",html.indexOf("const CELL_DOUBLE_CLICK_MS=")));
+  const source=html.slice(html.indexOf("const CELL_DOUBLE_CLICK_MS="),html.indexOf("function render(",html.indexOf("const CELL_DOUBLE_CLICK_MS=")));
   const context=vm.createContext({});
   vm.runInContext(source+"\nglobalThis.api={click:isCellDoubleClick,reset:resetCellClick};",context);
   const {click,reset}=context.api;

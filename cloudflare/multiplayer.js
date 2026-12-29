@@ -98,7 +98,7 @@ const mpDetectDeadEnds=settings=>mpModeFor(settings)!=="off"||settings?.deadEndD
 
 function mpHintAvailable(kind){
  const r=Math.floor(selected/n),c=selected%n;
- return mpConnected&&mpCanPlay()&&$("statistics").hidden&&!mpCooldown&&
+ return mpConnected&&mpCanPlay()&&$("statistics").hidden&&(!mpCooldown||kind==="check")&&
   selected>=0&&grid[r]?.[c]!==undefined&&!initial[r][c]&&
   (kind!=="check"||!!grid[r][c])&&(mpState.round.hints?.[kind]??0)>0;
 }
@@ -226,7 +226,7 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
   history=[];redoHistory=[];moves=[];invalidCandidates=new Map();lastMove=-1;
  }
  isInfeasible=evaluateState();
- $("mp-game").hidden=false;render();
+ $("mp-game").hidden=false;render(false);
  if(isInfeasible)undoRequired();
  else setStatus("Round started. Solve your own board!");
 }
