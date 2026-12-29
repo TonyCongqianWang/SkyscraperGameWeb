@@ -141,7 +141,8 @@ test('arrow navigation moves from virtual top-left and clamps edges', () => {
     let n=4,grid=Array.from({length:n},()=>Array(n).fill(0)),selected=-1,
       mpCooldown=null,isInfeasible=false,locked=false,focused=-1;
     const gameCanPlay=()=>!locked,showingSolution=()=>false,
-      confirmLoad=()=>{},closePicker=()=>{},render=()=>{},setStatus=()=>{};
+      confirmLoad=()=>{},closePicker=()=>{},render=()=>{},setStatus=()=>{},
+      selectBoardCell=i=>{selected=i};
     const cells=Array.from({length:16},(_,i)=>({focus:()=>{focused=i}}));
     const $=id=>id==="statistics"?{hidden:true}:{querySelectorAll:()=>cells};
     ${helper}
@@ -173,7 +174,8 @@ test('plus and minus are aliases for existing history keyboard handlers', () => 
   vm.runInContext(`
     let pendingUndo=null,now=0,undos=0,redos=0,arrows=0,locked=false,assistMode="light",n=4;
     const undoKeyId=e=>e.code||e.key.toLowerCase();
-    const handlers={},document={activeElement:{tagName:"BODY",closest:()=>null},addEventListener:(k,fn)=>handlers[k]=fn},
+    const body={tagName:"BODY",closest:()=>null,matches:()=>false};
+    const handlers={},document={body,activeElement:body,addEventListener:(k,fn)=>handlers[k]=fn},
       window={addEventListener:(k,fn)=>handlers[k]=fn},performance={now:()=>now};
     const $=()=>({hidden:true}),assistSettingsOpen=()=>false,historyInputLocked=()=>locked,finishPencilKey=()=>{},
       undoMove=()=>{undos++},redoMove=()=>{redos++},moveSelection=()=>{arrows++;return true};
