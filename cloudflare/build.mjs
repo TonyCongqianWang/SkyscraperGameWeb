@@ -1,4 +1,6 @@
 import {readFile, mkdir, writeFile, rm} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {stageSolver} from "../stage-solver.mjs";
 
 const dir = new URL("./", import.meta.url);
 const dist = new URL("dist/", dir);
@@ -73,3 +75,5 @@ await Promise.all([
   writeFile(new URL("index.html", dist), landing),
   writeFile(new URL("multiplayer.html", dist), multiplayer)
 ]);
+
+await stageSolver(fileURLToPath(dist));

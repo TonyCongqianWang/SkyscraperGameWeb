@@ -27,4 +27,6 @@ jobs:
       - name: Install pinned multiplayer test dependencies
         run: npm ci --no-audit --no-fund
       - name: Run Workers and desktop/mobile browser integration tests
+        env:
+          SKIP_SOLVER_CACHE: "1"
         run: npm run test:multiplayer

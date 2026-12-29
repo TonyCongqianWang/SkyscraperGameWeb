@@ -346,6 +346,14 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 #new:not(:disabled):hover,#local-new:not(:disabled):hover{background:var(--theme-primary-hover)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--theme-gold-deep);outline-offset:2px}
 .pad button:not(:disabled):hover,.actions button:not(:disabled):not([aria-pressed="true"]):hover,.picker-pad button:not(:disabled):hover{background:var(--theme-sand-strong)}
+#puzzle-editor{width:min(95vw,680px);max-height:90vh;overflow:auto;background:var(--theme-panel);color:var(--theme-text);border:1px solid var(--theme-border);border-radius:14px;padding:16px}
+#puzzle-editor::backdrop{background:#0007}
+#editor-grid{display:grid;grid-template-columns:repeat(var(--editor-count),minmax(0,1fr));gap:3px;margin:12px 0}
+#editor-grid input{min-width:0;text-align:center;padding:5px 0;font-weight:700;font-size:clamp(12px,3vw,19px);aspect-ratio:1;appearance:textfield}
+#editor-grid input[data-kind="clue"]{background:var(--theme-sand);border-style:dashed}
+#editor-grid input[aria-invalid="true"]{outline:2px solid #b91c1c}
+#editor-grid input::-webkit-inner-spin-button,#editor-grid input::-webkit-outer-spin-button{appearance:none}
+#puzzle-editor .actions button{flex:1}
 </style>
 </head>
 <body><div class="wrap">
@@ -414,11 +422,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
 <p id="availability" class="sub" role="status">Loading curated puzzle availability…</p>
-<button id="new" class="primary">New curated puzzle</button><div id="local-controls" hidden><label for="clue">Visibility clues <output id="clueOut">85%</output></label><input id="clue" type="range" min="30" max="100" step="5" value="85"><label for="filled">Given cells <output id="filledOut">30%</output></label><input id="filled" type="range" min="0" max="75" step="5" value="30"><button id="local-new" class="primary">Generate local puzzle</button><button id="retry" type="button">Retry curated puzzle</button></div>
+<button id="new" class="primary">New curated puzzle</button><button id="local-options" type="button" class="primary">Local puzzle options</button><div id="local-controls" hidden><label for="clue">Visibility clues <output id="clueOut">85%</output></label><input id="clue" type="range" min="30" max="100" step="5" value="85"><label for="filled">Given cells <output id="filledOut">30%</output></label><input id="filled" type="range" min="0" max="75" step="5" value="30"><button id="local-new" class="primary">Generate local puzzle</button><button id="retry" type="button">Retry curated puzzle</button></div>
 
-<h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div>
+<h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div><button id="edit-puzzle" class="primary" type="button">Edit / create puzzle</button>
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
+<dialog id="puzzle-editor" aria-labelledby="editor-title">
+<h2 id="editor-title">Edit / create puzzle</h2>
+<p class="sub">Enter visibility clues around the grid and given building heights inside it. Leave unused entries blank or zero. Your current progress is unchanged until you apply the puzzle.</p>
+<label for="editor-size">Grid size</label><select id="editor-size"></select>
+<div id="editor-grid" aria-label="Puzzle definition"></div>
+<p id="editor-error" role="status" aria-live="polite"></p>
+<div class="actions"><button id="editor-clear" type="button">Clear all</button><button id="editor-cancel" type="button">Cancel</button><button id="editor-apply" class="primary" type="button">Apply puzzle</button></div>
+</dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -486,6 +502,7 @@ function undoLoad(){
  if(performance.now()>=loadDeadline){confirmLoad();return;}
  const state=loadBackup;confirmLoad();
  ++requestId; // An older async fetch must not overwrite the restored board.
+ cancelPuzzleCheck();
  n=state.n;grid=state.grid;initial=state.initial;solution=state.solution;clues=state.clues;
  selected=state.selected;history=state.history;moves=state.moves;lastMove=state.lastMove;solutionView=state.solutionView;
  checked=state.checked;autoDomains=state.autoDomains;pencilMode=state.pencilMode;assistMode=state.assistMode;deadEndDetection=state.deadEndDetection;redoHistory=state.redoHistory;wrongAssignments=state.wrongAssignments;clearCooldown();manualCandidates=state.manualCandidates;invalidCandidates=state.invalidCandidates;
@@ -501,6 +518,7 @@ function undoLoad(){
  showLocalControls(state.localControlsVisible);
  updateAvailability();
  closePicker();render();showStatistics(state.statsVisible);
+ if(state.sourceNote.endsWith("Checking solutions…"))checkPuzzleSolution(state.sourceNote.split(" · ")[0].replace(/ \d×\d puzzle$/,""));
  setStatus("Previous puzzle restored. Your progress is intact.");
 }
 function toggleHelp(show){$("help-popup").hidden=!show;$("help-toggle").setAttribute("aria-expanded",String(show));if(show&&!$("statistics").hidden)showStatistics(false)}
@@ -542,12 +560,61 @@ function retryCurated(){
  if(pendingPuzzleId)return loadById(pendingPuzzleId,10000);
  return start(10000);
 }
-function showLocalControls(show){$("local-controls").hidden=!show;$("new").hidden=!metadata&&show;$("retry").hidden=!!metadata&&!pendingPuzzleId;}
+// Use a fresh worker per puzzle so a superseded or timed-out search can be terminated.
+let puzzleCheckWorker=null,puzzleCheckTimer=null;
+function cancelPuzzleCheck(){
+ if(puzzleCheckWorker)puzzleCheckWorker.terminate();
+ puzzleCheckWorker=null;clearTimeout(puzzleCheckTimer);puzzleCheckTimer=null;
+}
+function parsePuzzleSolution(response,size){
+ if(typeof response!=="string"||response.startsWith("ERR:"))throw Error(response||"Invalid solver response");
+ const [countText,,sizeText,digits]=response.split("|"),count=Number(countText);
+ if(!/^[012]$/.test(countText)||Number(sizeText)!==size)throw Error("Invalid solver response");
+ if(count===1&&(!digits||digits.length!==size*size||[...digits].some(v=>!/^\d$/.test(v)||Number(v)<1||Number(v)>size)))throw Error("Invalid solver grid");
+ return {count,solution:count===1?Array.from({length:size},(_,r)=>[...digits.slice(r*size,(r+1)*size)].map(Number)):[]};
+}
+function duplicateGivens(g){
+ return g.some((row,r)=>row.some((v,c)=>v&&(row.some((x,k)=>k!==c&&x===v)||g.some((other,k)=>k!==r&&other[c]===v))));
+}
+function checkPuzzleSolution(source){
+ cancelPuzzleCheck();solutionKnown=false;solution=[];
+ const size=n,prefix=source+" "+size+"×"+size+" puzzle · ";
+ const report=message=>{$("source-note").textContent=prefix+message;render();};
+ if(duplicateGivens(initial)){report("No solution (conflicting given cells).");return;}
+ report("Checking solutions…");
+ let worker;
+ try{worker=new Worker(new URL("./puzzle-solver-worker.js",window.location.href));}
+ catch(error){report("Solution check unavailable.");return;}
+ puzzleCheckWorker=worker;
+ const finish=(message,result)=>{
+  if(puzzleCheckWorker!==worker)return;
+  cancelPuzzleCheck();
+  if(result){solution=result.solution;solutionKnown=result.count===1;}
+  report(message);
+ };
+ worker.onmessage=({data})=>{
+  if(puzzleCheckWorker!==worker)return;
+  try{
+   if(data.error)throw Error(data.error);
+   const result=parsePuzzleSolution(data.response,size);
+   finish(["No solution.","Unique solution.","Multiple solutions (reveal unavailable)."][result.count],result);
+  }catch(error){finish("Solution check unavailable.");}
+ };
+ worker.onerror=()=>finish("Solution check unavailable.");
+ puzzleCheckTimer=setTimeout(()=>finish("Solution check timed out."),30000);
+ worker.postMessage({clues:clues.join(" "),grid:flatten(initial),limit:2});
+}
+function showLocalControls(show){$("local-options").hidden=show;$("local-controls").hidden=!show;$("new").hidden=!metadata&&show;$("retry").hidden=!!metadata&&!pendingPuzzleId;}
 function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render(false);if(isSolved())freezeStatistics();}
-function startLocal(preserveUrl=false){n=Number($("size").value);solution=latin(n);solutionKnown=true;const p=Number($("clue").value)/100,f=Number($("filled").value)/100;clues=computeClues(solution).map(v=>Math.random()<p?v:0);initial=solution.map(row=>row.map(v=>Math.random()<f?v:0));resetBoard();setPuzzleIdentity(null,{preserveUrl});$("source-note").textContent="Locally generated "+n+"×"+n+" puzzle · Uniqueness not guaranteed.";}
+function startLocal(preserveUrl=false){
+ n=Number($("size").value);const generated=latin(n),p=Number($("clue").value)/100,f=Number($("filled").value)/100;
+ clues=computeClues(generated).map(v=>Math.random()<p?v:0);initial=generated.map(row=>row.map(v=>Math.random()<f?v:0));
+ solution=[];solutionKnown=false;resetBoard();setPuzzleIdentity(null,{preserveUrl});checkPuzzleSolution("Locally generated");
+}
 function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues.length!==4*size||!Array.isArray(puzzle.givens)||puzzle.givens.length!==size*size||!Array.isArray(puzzle.canonical_solution)||puzzle.canonical_solution.length!==size*size)throw Error("Invalid puzzle dimensions");
  const valid=(values)=>values.every(v=>Number.isInteger(v)&&v>=0&&v<=size);
  if(!valid(puzzle.clues)||!valid(puzzle.givens)||!puzzle.canonical_solution.every(v=>Number.isInteger(v)&&v>=1&&v<=size))throw Error("Invalid puzzle values");
+ cancelPuzzleCheck();
  n=size;
  $("size").value=String(size);
  const levelIndex=bankLevels.findIndex(([key])=>key===puzzle.difficulty);
@@ -606,7 +673,6 @@ async function start(timeout=10000,initialLoad=false){
   if(id!==requestId)return;
   if(initialLoad){
    startLocal();
-   $("source-note").textContent="Local puzzle · Difficulty/uniqueness not guaranteed. Curated puzzle unavailable; retry later.";
    setStatus("Local puzzle ready. Select an empty square.");
   }else{
    setStatus("Curated puzzle unavailable. Your current puzzle is unchanged; retry later.");
@@ -634,7 +700,6 @@ async function loadById(puzzleId,timeout=10000,initialLoad=false,fromInput=false
   if(id!==requestId)return;
   if(initialLoad){
    startLocal(true);
-   $("source-note").textContent="Local puzzle · Difficulty/uniqueness not guaranteed. Shared puzzle unavailable; retry later.";
    setStatus("Local puzzle ready. Select an empty square.");
   }else{
    setStatus("Shared puzzle unavailable: "+error.message+". Retry later.");
@@ -1066,9 +1131,9 @@ function load(){try{const raw=$("puzzle").value.trim();if(/^v[12]:/.test(raw)){l
  for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(candidate[r][c]){
   for(let k=0;k<size;k++)if((k!==c&&candidate[r][k]===candidate[r][c])||(k!==r&&candidate[k][c]===candidate[r][c]))throw Error("Duplicate initial values.");
  }
- const previous=capturePuzzle();confirmLoad();
- n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render(false);if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);$("source-note").textContent="Imported "+n+"×"+n+" puzzle · Solution not available for reveal.";setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
-$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Its difficulty and uniqueness are not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=undoMove;$("redo").onclick=redoMove;$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
+ const previous=capturePuzzle();confirmLoad();cancelPuzzleCheck();++requestId;
+ n=size;$("size").value=n;updateAvailability();solution=[];solutionKnown=false;clues=a;initial=Array.from({length:n},(_,r)=>values.slice(r*n,(r+1)*n));grid=initial.map(row=>row.slice());manualCandidates=new Map();invalidCandidates=new Map();for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(grid[r][c]&&!isValid(r,c,grid[r][c]))throw Error("Duplicate initial values.");selected=-1;solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState();closePicker();resetStatistics();render(false);if(isSolved())freezeStatistics();pendingPuzzleId=null;setPuzzleIdentity(null);checkPuzzleSolution("Imported");setStatus(isInfeasible?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");$("puzzle").value="";armLoadUndo(previous);}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
+$("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Difficulty is not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=undoMove;$("redo").onclick=redoMove;$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
 function historyInputLocked(){
  return !gameCanPlay()||!$("statistics").hidden||!!mpCooldown;
 }
@@ -1187,6 +1252,52 @@ $("assist-dead-ends").onclick=()=>{
  if(isInfeasible)undoRequired();else setStatus("Dead-end detection "+(deadEndDetection?"on.":"off."));
 };
 $("assist-close").onclick=()=>showAssistSettings(false);
+// The editor uses a draft grid, not the live game or its player entries.
+function renderPuzzleEditor(size,edge=[],givens=[]){
+ const board=$("editor-grid");board.replaceChildren();board.style.setProperty("--editor-count",size+2);
+ function blank(){board.append(document.createElement("span"));}
+ function field(kind,index,label,value){
+  const input=document.createElement("input");input.type="number";input.min="0";input.max=String(size);input.step="1";input.inputMode="numeric";
+  input.dataset.kind=kind;input.dataset.index=String(index);input.setAttribute("aria-label",label);input.value=value||"";
+  input.oninput=()=>{input.removeAttribute("aria-invalid");$("editor-error").textContent="";};
+  board.append(input);
+ }
+ blank();for(let c=0;c<size;c++)field("clue",c,"Top clue "+(c+1),edge[c]);blank();
+ for(let r=0;r<size;r++){
+  field("clue",2*size+r,"Left clue "+(r+1),edge[2*size+r]);
+  for(let c=0;c<size;c++)field("given",r*size+c,"Given row "+(r+1)+" column "+(c+1),givens[r*size+c]);
+  field("clue",3*size+r,"Right clue "+(r+1),edge[3*size+r]);
+ }
+ blank();for(let c=0;c<size;c++)field("clue",size+c,"Bottom clue "+(c+1),edge[size+c]);blank();
+ $("editor-error").textContent="";
+}
+function openPuzzleEditor(){
+ const size=grid.length===n?n:Number($("size").value);
+ $("editor-size").value=String(size);
+ renderPuzzleEditor(size,grid.length===n?clues:[],grid.length===n?initial.flat():[]);
+ $("puzzle-editor").showModal();
+}
+function applyPuzzleEditor(){
+ const size=Number($("editor-size").value),edge=Array(4*size).fill(0),givens=Array(size*size).fill(0);
+ for(const input of $("editor-grid").querySelectorAll("input")){
+  if(!input.validity.valid){input.setAttribute("aria-invalid","true");input.focus();$("editor-error").textContent="Enter whole numbers from 0 to "+size+".";return;}
+  (input.dataset.kind==="clue"?edge:givens)[Number(input.dataset.index)]=Number(input.value);
+ }
+ const previous=grid.length===n?capturePuzzle():null;confirmLoad();++requestId;cancelPuzzleCheck();
+ pendingPuzzleId=null;n=size;$("size").value=String(size);updateAvailability();
+ clues=edge;initial=Array.from({length:n},(_,r)=>givens.slice(r*n,(r+1)*n));solution=[];solutionKnown=false;
+ resetBoard();setPuzzleIdentity(null);$("puzzle-editor").close();checkPuzzleSolution("Custom");
+ setStatus("Custom puzzle loaded.");if(previous)armLoadUndo(previous);
+}
+for(let size=4;size<=9;size++){
+ const option=document.createElement("option");option.value=String(size);option.textContent=size+" × "+size;$("editor-size").append(option);
+}
+$("edit-puzzle").onclick=openPuzzleEditor;
+$("editor-size").onchange=()=>renderPuzzleEditor(Number($("editor-size").value));
+$("editor-clear").onclick=()=>renderPuzzleEditor(Number($("editor-size").value));
+$("editor-cancel").onclick=()=>$("puzzle-editor").close();
+$("editor-apply").onclick=applyPuzzleEditor;
+$("local-options").onclick=()=>showLocalControls(true);
 $("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});$("copy").onclick=async()=>{let s=puzzleText();$("puzzle").value=s;try{await navigator.clipboard.writeText(s);setStatus("Puzzle copied.")}catch{setStatus("Puzzle shown in text box; copy it from there.")}};
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
@@ -1230,6 +1341,7 @@ function finishPencilKey(restoreOnBlur = false) {
 }
 
 document.addEventListener("keydown", e => {
+ if ($("puzzle-editor").open) return;
  if (assistSettingsOpen()) {
   if (e.key === "Escape") showAssistSettings(false);
   return;

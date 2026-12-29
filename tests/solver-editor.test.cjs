@@ -1,0 +1,64 @@
+const assert=require("node:assert/strict");
+const {test}=require("node:test");
+const fs=require("node:fs");
+const fsp=require("node:fs/promises");
+const os=require("node:os");
+const path=require("node:path");
+const vm=require("node:vm");
+const script=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+const source=script.slice(script.indexOf("let puzzleCheckWorker="),script.indexOf("function showLocalControls"));
+function engine(){
+ const workers=[], note={textContent:""}, timers=new Map();let sequence=0;
+ class Worker {
+  constructor(){workers.push(this);}
+  postMessage(data){this.data=data;}
+  terminate(){this.terminated=true;}
+ }
+ const sandbox=vm.createContext({Worker,URL,window:{location:{href:"https://example.com/game/"}},$:()=>note,render(){},
+  setTimeout(fn){timers.set(++sequence,fn);return sequence;},clearTimeout(id){timers.delete(id);}});
+ vm.runInContext(`
+ let n=4,initial=Array.from({length:4},()=>Array(4).fill(0)),clues=Array(16).fill(0),solutionKnown=false,solution=[];
+ const flatten=g=>g.flat().join(" ");
+ ${source}
+ globalThis.api={check:checkPuzzleSolution,cancel:cancelPuzzleCheck,parse:parsePuzzleSolution,
+   known:()=>solutionKnown,solution:()=>solution,duplicate:duplicateGivens};
+ `,sandbox);
+ return {...sandbox.api,workers,note,timers};
+}
+test("checks at most two solutions using only clues and givens; reveal only for unique",()=>{
+ const e=engine();e.check("Custom");const w=e.workers[0];
+ assert.match(e.note.textContent,/Checking/);assert.equal(w.data.limit,2);assert.equal(w.data.grid,Array(16).fill(0).join(" "));
+ w.onmessage({data:{response:"1|100|4|1234234134124123|1|1"}});
+ assert.equal(e.known(),true);assert.match(e.note.textContent,/Unique/);assert.equal(e.solution()[0][0],1);
+ e.check("Custom");e.workers[1].onmessage({data:{response:"2|10|4|1234234134124123"}});
+ assert.equal(e.known(),false);assert.match(e.note.textContent,/Multiple solutions/);
+ e.check("Imported");e.workers[2].onmessage({data:{response:"0|10|4|"}});
+ assert.equal(e.known(),false);assert.match(e.note.textContent,/No solution/);
+});
+test("stale worker results, timeout and errors cannot enable reveal",()=>{
+ const e=engine();e.check("Custom");const old=e.workers[0];e.check("Imported");
+ assert.ok(old.terminated);old.onmessage({data:{response:"1|100|4|1234234134124123"}});
+ assert.equal(e.known(),false);assert.match(e.note.textContent,/Checking/);
+ [...e.timers.values()][0]();assert.match(e.note.textContent,/timed out/);
+ e.check("Custom");e.workers[2].onmessage({data:{error:"offline"}});assert.match(e.note.textContent,/unavailable/);
+ assert.throws(()=>e.parse("1|5|4|9999999999999999",4));assert.throws(()=>e.parse("ERR:bad",4));
+ assert.ok(e.duplicate([[1,1],[0,0]]));assert.ok(e.duplicate([[1,0],[1,0]]));assert.equal(e.duplicate([[1,0],[0,1]]),false);
+});
+test("build cache survives a later partial upstream failure and clean output directory",async t=>{
+ const {stageSolver}=await import("../stage-solver.mjs");
+ const dir=await fsp.mkdtemp(path.join(os.tmpdir(),"solver-cache-"));t.after(()=>fsp.rm(dir,{recursive:true,force:true}));
+ const cacheFile=path.join(dir,"cache","pair.json"),output=path.join(dir,"dist");
+ const js=Buffer.from("function createSkyscraperSolver() {}"),wasm=Buffer.from([0,97,115,109,1,0,0,0]);
+ const fetcher=async url=>new Response(url.pathname.endsWith(".js")?js:wasm);
+ assert.equal(await stageSolver(output,{cacheFile,fetcher,fallbacks:[],skip:false}),"upstream");
+ await fsp.rm(output,{recursive:true});
+ const partial=async url=>url.pathname.endsWith(".js")?new Response("new createSkyscraperSolver"):new Response("",{status:503});
+ assert.equal(await stageSolver(output,{cacheFile,fetcher:partial,fallbacks:[],skip:false}),"build cache");
+ assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.js")),js);
+ assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.wasm")),wasm);
+ await fsp.rm(cacheFile);
+ const fail=async url=>{if(url.hostname==="previous.example")return fetcher(url);throw Error("offline");};
+ assert.equal(await stageSolver(output,{cacheFile,fetcher:fail,fallbacks:["https://previous.example/solver/"],skip:false}),"https://previous.example/solver/");
+ await fsp.rm(cacheFile);
+ await assert.rejects(stageSolver(output,{cacheFile,fetcher:async()=>{throw Error("offline");},fallbacks:[],skip:false}),/Refusing to deploy/);
+});

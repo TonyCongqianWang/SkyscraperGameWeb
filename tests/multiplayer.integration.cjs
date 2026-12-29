@@ -592,6 +592,47 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await fresh();
   });
 
+  await t.test("visual custom editor and solution check states", async b => {
+    const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",args:["--no-sandbox"]});
+    b.after(()=>browser.close());
+    const page=await browser.newPage();
+    await page.route("https://tonycongqianwang.github.io/**",route=>route.abort());
+    // Deterministic worker responses exercise the browser lifecycle without a network dependency.
+    await page.route("**/puzzle-solver-worker.js",route=>route.fulfill({
+      contentType:"application/javascript",
+      body:`self.onmessage=({data})=>{
+        const clue=Number(data.clues.split(" ")[0]);
+        const size=data.clues.split(" ").length/4;
+        self.postMessage({response:clue===4?"1|10|4|1234234134124123":clue===3?"0|10|"+size+"|":"2|10|"+size+"|"});
+      }`
+    }));
+    await page.goto(worker.url+"/");
+    await page.locator("#board .cell").first().waitFor();
+    const previous=await page.evaluate(()=>puzzleText());
+    await page.locator("#edit-puzzle").click();
+    await page.locator("#editor-clear").click();
+    await page.locator("#editor-cancel").click();
+    assert.equal(await page.evaluate(()=>puzzleText()),previous);
+    await page.locator("#edit-puzzle").click();
+    await page.locator("#editor-size").selectOption("4");
+    await page.locator("#editor-clear").click();
+    await page.getByLabel("Top clue 1",{exact:true}).fill("4");
+    await page.locator("#editor-apply").click();
+    await page.waitForFunction(()=>document.querySelector("#source-note").textContent.includes("Unique solution."));
+    assert.equal(await page.locator("#show-solution").isEnabled(),true);
+    await page.locator("#show-solution").click();
+    assert.equal(await page.locator("#show-solution").textContent(),"Hide solution");
+    await page.locator("#show-solution").click();
+    assert.equal(await page.evaluate(()=>grid.flat().every(v=>v===0)),true);
+    for(const [clue,message] of [["3","No solution."],["0","Multiple solutions"]]){
+      await page.locator("#edit-puzzle").click();
+      await page.getByLabel("Top clue 1",{exact:true}).fill(clue);
+      await page.locator("#editor-apply").click();
+      await page.waitForFunction(message=>document.querySelector("#source-note").textContent.includes(message),message);
+      assert.equal(await page.locator("#show-solution").isEnabled(),false);
+    }
+  });
+
   await t.test("desktop and mobile gameplay, ranking updates, and refresh", async b => {
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
       args: ["--no-sandbox"]});

@@ -13,7 +13,9 @@ A browser-playable Skyscrapers game with singleplayer and multiplayer on Cloudfl
 - Open curated puzzles by ID or share them using a URL.
 - Use the game on desktop or mobile.
 
-Locally generated puzzles have at least one solution, but uniqueness and difficulty are not guaranteed.
+Local and imported puzzles are checked by the SkyscraperSolver WASM solver in a background worker. The board reports whether there is no solution, a unique solution, or multiple solutions. Show / hide solution is enabled only for unique puzzles. A failed or timed-out check is reported separately. Local difficulty is not guaranteed.
+
+Use **Edit / create puzzle** beside Import / Export to modify the current puzzle's clues and givens, or clear the grid and choose a size to create a new puzzle. Apply replaces the board; Cancel preserves your progress. Zero or blank means unused.
 
 ## Curated puzzles
 
@@ -27,7 +29,9 @@ If curated loading fails, the current board remains playable and locally generat
 
 Set **Settings → Pages → Build and deployment** to **GitHub Actions**. The workflow `.github/workflows/deploy.yml` deploys on pushes to `main`.
 
-For local development, serve the directory with a static HTTP server. Curated puzzles require network access.
+For local development, serve the directory with a static HTTP server. Curated puzzles require network access. The solver worker first uses the locally staged loader and binary, then the same published SkyscraperSolver source as the puzzle bank. Run `node stage-solver.mjs .` to stage the assets locally (the generated `solver/` directory is ignored).
+
+Both deployment builds refresh the solver pair from upstream. If unavailable, they reuse the last valid pair in the persistent build cache or recover it from an existing deployment. If no pair can be recovered, the build fails rather than publishing a site without a solver. GitHub Pages also restores and saves the cache through GitHub Actions.
 
 [Cloudflare Workers](https://skyscrapergameweb.tonycwang.workers.dev) hosts the
 singleplayer game and multiplayer rooms. See the [Cloudflare setup and testing

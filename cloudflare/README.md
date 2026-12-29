@@ -1,8 +1,8 @@
 # Cloudflare Workers multiplayer
 
-GitHub Pages publishes only the original `index.html` and runs the static
+GitHub Pages publishes the original `index.html` and solver assets and runs the static
 singleplayer game. The existing `skyscrapergameweb` Worker serves both modes.
-`node cloudflare/build.mjs` generates exactly two HTML assets in
+`node cloudflare/build.mjs` generates two HTML assets, the solver worker and cached solver assets in
 `cloudflare/dist/` from the original game. The build checks that each
 integration point still matches. Update those points if the original changes.
 

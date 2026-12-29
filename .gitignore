@@ -5,3 +5,7 @@ cloudflare/private/
 *.seed.sql
 
 artifacts/screenshots/
+
+.cache/
+public-singleplayer/
+solver/
