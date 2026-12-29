@@ -3,6 +3,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const assert=require("node:assert/strict");
 const {fixtures,checkResponse}=require("./solver-fixtures.cjs");
+const {verifyNetworkDenied}=require("./solver-network-permission.cjs");
 const confirmSuccess=process.stdout.write.bind(process.stdout);
 (async()=>{
  // Never execute the candidate if the runtime lacks enforced restrictions.
@@ -13,7 +14,7 @@ const confirmSuccess=process.stdout.write.bind(process.stdout);
  assert.equal(process.permission.has("worker"),false);
  assert.equal(Object.keys(process.env).length,0,"validation environment must be empty");
  // Verify actual enforcement before evaluating downloaded JavaScript.
- assert.throws(()=>require("node:net").createConnection({host:"127.0.0.1",port:9}),{code:"ERR_ACCESS_DENIED"});
+ await verifyNetworkDenied();
  const dir=process.argv[2],factory=require(path.join(dir,"solver.cjs"));
  const module=await factory({wasmBinary:fs.readFileSync(path.join(dir,"solver.wasm")),locateFile:name=>path.join(dir,name)});
  for(const fixture of fixtures){

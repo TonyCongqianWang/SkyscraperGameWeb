@@ -106,9 +106,14 @@ test("solver validation runs with enforced least privilege and no inherited envi
  assert.throws(()=>fs.readFileSync(${JSON.stringify(outside)}),denied);
  assert.throws(()=>fs.writeFileSync(${JSON.stringify(attempt)},"bad"),denied);
  assert.throws(()=>require("node:child_process").spawnSync(process.execPath,["-e","process.exit(0)"]),denied);
- assert.throws(()=>require("node:net").createConnection({host:"127.0.0.1",port:9}),denied);
  assert.throws(()=>new (require("node:worker_threads").Worker)("0",{eval:true}),denied);
- `),loader]);
+ `),loader,Buffer.from(`
+ const originalFactory=module.exports;
+ module.exports=async options=>{
+  await require("./solver-network-permission.cjs").verifyNetworkDenied();
+  return originalFactory(options);
+ };
+ `)]);
  const candidate=async url=>url.pathname.endsWith(".js")?new Response(restricted):fetcher(url);
  const cacheFile=path.join(dir,"cache.json"),output=path.join(dir,"dist");
  assert.equal(await stageSolver(output,{cacheFile,fetcher:candidate,fallbacks:[]}),"upstream");
@@ -116,4 +121,35 @@ test("solver validation runs with enforced least privilege and no inherited envi
  assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.wasm")),wasm);
  await assert.rejects(fsp.access(attempt),{code:"ENOENT"});
  assert.equal(await fsp.readFile(outside,"utf8"),"private test data");
+});
+
+test("network permission probe accepts only permission denial and cleans up sockets",async()=>{
+ const {EventEmitter}=require("node:events");
+ const {verifyNetworkDenied}=require("../solver-network-permission.cjs");
+ const permissionError=()=>Object.assign(Error("denied"),{code:"ERR_ACCESS_DENIED"});
+ class ProbeSocket extends EventEmitter{
+  constructor(action){super();this.action=action;this.destroyed=false;}
+  connect(){this.action(this);}
+  destroy(){
+   this.destroyed=true;
+   queueMicrotask(()=>this.emit("close"));
+  }
+ }
+ const cases=[
+  ["asynchronous denial",s=>queueMicrotask(()=>s.emit("error",permissionError())),null],
+  ["synchronous denial",()=>{throw permissionError();},null],
+  ["connection refused",s=>queueMicrotask(()=>s.emit("error",Object.assign(Error("refused"),{code:"ECONNREFUSED"}))),/Unexpected network probe error/],
+  ["connection success",s=>queueMicrotask(()=>s.emit("connect")),/unexpectedly connected/],
+  ["premature close",s=>queueMicrotask(()=>s.emit("close")),/closed without permission denial/],
+  ["timeout",()=>{},/timed out/]
+ ];
+ for(const [name,action,expected] of cases){
+  const socket=new ProbeSocket(action);
+  const promise=verifyNetworkDenied({createSocket:()=>socket,timeoutMs:20});
+  if(expected)await assert.rejects(promise,expected,name);else await promise;
+  assert.equal(socket.destroyed,true,name);
+  assert.equal(socket.listenerCount("connect"),0,name);
+  assert.equal(socket.listenerCount("error"),0,name);
+  assert.equal(socket.listenerCount("close"),0,name);
+ }
 });

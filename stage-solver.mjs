@@ -27,7 +27,8 @@ async function validate(pair) {
   await Promise.all([
    writeFile(join(dir,"solver.cjs"),pair[0]),writeFile(join(dir,"solver.wasm"),pair[1]),
    copyFile(join(project,"solver-smoke.cjs"),join(dir,"solver-smoke.cjs")),
-   copyFile(join(project,"solver-fixtures.cjs"),join(dir,"solver-fixtures.cjs"))
+   copyFile(join(project,"solver-fixtures.cjs"),join(dir,"solver-fixtures.cjs")),
+   copyFile(join(project,"solver-network-permission.cjs"),join(dir,"solver-network-permission.cjs"))
   ]);
   const {stdout}=await promisify(execFile)(process.execPath,[
    "--permission","--allow-fs-read="+dir,join(dir,"solver-smoke.cjs"),dir
