@@ -373,7 +373,42 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p>
 </section>
 
-<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden><div class="statistics-head"><h3>Statistics</h3><button id="stats-close" type="button" aria-label="Hide statistics">×</button></div><dl><dt>Time</dt><dd id="stat-time">00:00.00</dd><dt>Undos</dt><dd id="stat-undos">0</dd><dt>Dead ends</dt><dd id="stat-dead-ends">0</dd><dt>Solution peeked</dt><dd id="stat-solution">No</dd><dt>Domain assist</dt><dd id="stat-domains">Light</dd></dl></section><section id="help-popup" class="help-popup" hidden><div class="help-top"><strong>How to play</strong><button id="help-close" type="button" aria-label="Close instructions">×</button></div><p>Place heights 1–N once in each row and column. Edge numbers show how many buildings you can see looking inward; taller ones hide those behind them.</p><p>Select a square with the arrow keys or a click and enter a number, or double-click it for a picker. Click a clue to check its view. Off lets you replace a height or erase it by entering the same height again. Backspace and Delete clear the selected height in Off. In Light and Full, they undo the last assignment when its cell is selected. Light rejects unavailable heights briefly. Full shows calculated candidates and forces Pen. Use Pencil to toggle notes in Off or Light. Undo (U or -) and Redo (R or +) affect assignments, not pencil notes. <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a></p></section></div>
+<section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden>
+ <div class="statistics-head">
+  <h3>Statistics</h3>
+  <button id="stats-close" type="button" aria-label="Hide statistics">×</button>
+ </div>
+ <dl>
+  <dt>Time</dt><dd id="stat-time">00:00.00</dd>
+  <dt>Undos</dt><dd id="stat-undos">0</dd>
+  <dt>Dead ends</dt><dd id="stat-dead-ends">0</dd>
+  <dt>Solution peeked</dt><dd id="stat-solution">No</dd>
+  <dt>Domain assist</dt><dd id="stat-domains">Light</dd>
+ </dl></section><section id="help-popup" class="help-popup" hidden>
+ <div class="help-top">
+  <strong>How to play</strong>
+  <button id="help-close" type="button" aria-label="Close instructions">×</button>
+ </div>
+ <p>
+  Place heights 1–N once in each row and column.
+  Edge numbers show how many buildings you can see looking inward;
+  taller ones hide those behind them.
+ </p>
+ <p>
+  Select a square with the arrow keys or a click and enter a number,
+  or double-click it for a picker.
+  Click a clue to check its view.
+  Off lets you replace a height
+  or erase it by entering the same height again.
+  Backspace and Delete clear the selected height in Off.
+  In Light and Full, they undo the last assignment when its cell is selected.
+  Light rejects unavailable heights briefly.
+  Full shows calculated candidates and forces Pen.
+  Use Pencil to toggle notes in Off or Light.
+  Undo (U or -) and Redo (R or +) affect assignments, not pencil notes.
+  <a href="https://github.com/TonyCongqianWang/SkyscraperGame#game-objective">Illustrated rules ↗</a>
+ </p>
+</section></div>
 <div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo" disabled>Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo (<strong>r</strong>)</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
 <p id="status" role="status" aria-live="polite"></p>
 <div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
@@ -1058,42 +1093,125 @@ $("assist-close").onclick=()=>showAssistSettings(false);
 $("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});$("copy").onclick=async()=>{let s=puzzleText();$("puzzle").value=s;try{await navigator.clipboard.writeText(s);setStatus("Puzzle copied.")}catch{setStatus("Puzzle shown in text box; copy it from there.")}};
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
-function moveSelection(key){
- if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden||grid.length!==n)return false;
- let next=0;
- if(selected>=0&&selected<n*n){
-  let r=Math.floor(selected/n),c=selected%n;
-  if(key==="ArrowUp")r=Math.max(0,r-1);
-  if(key==="ArrowDown")r=Math.min(n-1,r+1);
-  if(key==="ArrowLeft")c=Math.max(0,c-1);
-  if(key==="ArrowRight")c=Math.min(n-1,c+1);
-  next=r*n+c;
+function moveSelection(key) {
+ if (!gameCanPlay() || showingSolution() || mpCooldown ||
+     !$("statistics").hidden || grid.length !== n) return false;
+
+ let next = 0;
+ if (selected >= 0 && selected < n * n) {
+  let r = Math.floor(selected / n), c = selected % n;
+  if (key === "ArrowUp") r = Math.max(0, r - 1);
+  if (key === "ArrowDown") r = Math.min(n - 1, r + 1);
+  if (key === "ArrowLeft") c = Math.max(0, c - 1);
+  if (key === "ArrowRight") c = Math.min(n - 1, c + 1);
+  next = r * n + c;
  }
- if(next!==selected){
-  confirmLoad();closePicker();selected=next;render();
-  const r=Math.floor(next/n),c=next%n;
-  if(grid[r][c]&&!isInfeasible)setStatus(filledMessage(r,c));
+ if (next !== selected) {
+  confirmLoad();
+  closePicker();
+  selected = next;
+  render();
+  const r = Math.floor(next / n), c = next % n;
+  if (grid[r][c] && !isInfeasible) setStatus(filledMessage(r, c));
  }
  $("board").querySelectorAll(".cell")[selected]?.focus();
  return true;
 }
-let pencilKeyDownAt=null,pencilKeyOriginalMode=false,undoKeyDownAt=null;
-function finishPencilKey(restoreOnBlur=false){
- if(pencilKeyDownAt===null)return;
- const shouldRestore=restoreOnBlur||performance.now()-pencilKeyDownAt>=250;
- pencilKeyDownAt=null;
- if(shouldRestore&&!autoDomains&&pencilMode!==pencilKeyOriginalMode){
-  pencilMode=pencilKeyOriginalMode;
-  closePicker();render();
-  setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");
+
+let pencilKeyDownAt = null, pencilKeyOriginalMode = false, undoKeyDownAt = null;
+
+function finishPencilKey(restoreOnBlur = false) {
+ if (pencilKeyDownAt === null) return;
+ const shouldRestore = restoreOnBlur || performance.now() - pencilKeyDownAt >= 250;
+ pencilKeyDownAt = null;
+ if (shouldRestore && !autoDomains && pencilMode !== pencilKeyOriginalMode) {
+  pencilMode = pencilKeyOriginalMode;
+  closePicker();
+  render();
+  setStatus(pencilMode
+   ? "Pencil mode: toggle candidate notes in empty cells."
+   : "Pen mode: place building heights.");
  }
 }
-document.addEventListener("keydown",e=>{if(assistSettingsOpen()){if(e.key==="Escape")showAssistSettings(false);return;}if(e.key==="Escape"){closePicker();toggleHelp(false);if(!$("statistics").hidden)showStatistics(false);return}if(!$("statistics").hidden)return;if(["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName))return;if(document.activeElement?.isContentEditable)return;
- if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)){if(moveSelection(e.key))e.preventDefault();return;}
- if(e.key.toLowerCase()==="t"&&!e.ctrlKey&&!e.metaKey&&!e.altKey){if(!$("pencil").disabled){e.preventDefault();if(pencilKeyDownAt===null){pencilKeyDownAt=performance.now();pencilKeyOriginalMode=pencilMode;$("pencil").click();}}return;}if((e.key.toLowerCase()==="u"||e.key==="-")&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(undoKeyDownAt===null)undoKeyDownAt=performance.now();return;}if((e.key.toLowerCase()==="r"||e.key==="+")&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();if(!e.repeat)redoMove();return;}
- if(e.key==="Backspace"||e.key==="Delete"){e.preventDefault();if(!e.repeat)removeSelectedCell();return;}
- if(/^\d$/.test(e.key)&&Number(e.key)<=n&&Number(e.key)>0){if(!e.repeat||assistMode!=="light")enterHeight(Number(e.key));}else if((e.ctrlKey||e.metaKey)&&(e.key.toLowerCase()==="y"||(e.key.toLowerCase()==="z"&&e.shiftKey))){redoMove();e.preventDefault()}else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){undoMove();e.preventDefault()}});
-document.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="t")finishPencilKey();if((e.key.toLowerCase()==="u"||e.key==="-")&&undoKeyDownAt!==null){const pressedAt=undoKeyDownAt;undoKeyDownAt=null;if(performance.now()-pressedAt<250&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&$("statistics").hidden&&!["TEXTAREA","INPUT","SELECT"].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable)undoMove();}});
-window.addEventListener("blur",()=>{finishPencilKey(true);undoKeyDownAt=null;});
+
+document.addEventListener("keydown", e => {
+ if (assistSettingsOpen()) {
+  if (e.key === "Escape") showAssistSettings(false);
+  return;
+ }
+ if (e.key === "Escape") {
+  closePicker();
+  toggleHelp(false);
+  if (!$("statistics").hidden) showStatistics(false);
+  return
+ }
+ if (!$("statistics").hidden) return;
+ if (["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement?.tagName)) return;
+ if (document.activeElement?.isContentEditable) return;
+
+ if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
+     ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+  if (moveSelection(e.key)) e.preventDefault();
+  return;
+ }
+
+ if (e.key.toLowerCase() === "t" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (!$("pencil").disabled) {
+   e.preventDefault();
+   if (pencilKeyDownAt === null) {
+    pencilKeyDownAt = performance.now();
+    pencilKeyOriginalMode = pencilMode;
+    $("pencil").click();
+   }
+  }
+  return;
+ }
+ if ((e.key.toLowerCase() === "u" || e.key === "-") &&
+     !e.ctrlKey && !e.metaKey && !e.altKey) {
+  e.preventDefault();
+  if (undoKeyDownAt === null) undoKeyDownAt = performance.now();
+  return;
+ }
+ if ((e.key.toLowerCase() === "r" || e.key === "+") &&
+     !e.ctrlKey && !e.metaKey && !e.altKey) {
+  e.preventDefault();
+  if (!e.repeat) redoMove();
+  return;
+ }
+ if (e.key === "Backspace" || e.key === "Delete") {
+  e.preventDefault();
+  if (!e.repeat) removeSelectedCell();
+  return;
+ }
+
+ if (/^\d$/.test(e.key) && Number(e.key) <= n && Number(e.key) > 0) {
+  if (!e.repeat || assistMode !== "light") enterHeight(Number(e.key));
+ } else if ((e.ctrlKey || e.metaKey) &&
+            (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) {
+  redoMove();
+  e.preventDefault()
+ } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+  undoMove();
+  e.preventDefault()
+ }
+});
+
+document.addEventListener("keyup", e => {
+ if (e.key.toLowerCase() === "t") finishPencilKey();
+ if ((e.key.toLowerCase() === "u" || e.key === "-") && undoKeyDownAt !== null) {
+  const pressedAt = undoKeyDownAt;
+  undoKeyDownAt = null;
+  if (performance.now() - pressedAt < 250 &&
+      !e.ctrlKey && !e.metaKey && !e.altKey &&
+      $("statistics").hidden &&
+      !["TEXTAREA", "INPUT", "SELECT"].includes(document.activeElement?.tagName) &&
+      !document.activeElement?.isContentEditable) undoMove();
+ }
+});
+
+window.addEventListener("blur", () => {
+ finishPencilKey(true);
+ undoKeyDownAt = null;
+});
 updateAvailability();beginStartup();
 </script></body></html>

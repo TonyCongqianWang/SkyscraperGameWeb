@@ -96,41 +96,45 @@ test('the complete inline script remains valid JavaScript', () => {
   assert.doesNotThrow(()=>new vm.Script(script));
 });
 
+// Legacy source assertions should not depend on keyboard-handler whitespace.
+const keyboardSource = sourceBetween('let pencilKeyDownAt = null', '\nupdateAvailability();beginStartup();')
+  .replace(/\s+/g, '');
+
 test('T shortcut is highlighted and routes through the existing mode toggle', () => {
   assert.match(html, /Use Pencil \(<strong>t<\/strong>\)/);
   assert.match(script, /pencil"\)\.replaceChildren\(document\.createTextNode\(pencilMode\?"Use Pen \(":"Use Pencil \("/);
-  assert.match(script, /e\.key\.toLowerCase\(\)==="t"&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
-  assert.match(script, /if\(!\$\("pencil"\)\.disabled\)\{e\.preventDefault\(\);if\(pencilKeyDownAt===null\)/);
-  assert.match(script, /pencilKeyDownAt=performance\.now\(\);pencilKeyOriginalMode=pencilMode;\$\("pencil"\)\.click\(\)/);
+  assert.match(keyboardSource, /e\.key\.toLowerCase\(\)==="t"&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
+  assert.match(keyboardSource, /if\(!\$\("pencil"\)\.disabled\)\{e\.preventDefault\(\);if\(pencilKeyDownAt===null\)/);
+  assert.match(keyboardSource, /pencilKeyDownAt=performance\.now\(\);pencilKeyOriginalMode=pencilMode;\$\("pencil"\)\.click\(\)/);
 });
 
 test('tap T is permanent; hold T is temporary, without using key-repeat events', () => {
-  const helper=sourceBetween('let pencilKeyDownAt=null', 'document.addEventListener("keydown"');
+  const helper=sourceBetween('let pencilKeyDownAt = null', 'document.addEventListener("keydown"').replace(/\s+/g, '');
   assert.match(helper, /performance\.now\(\)-pencilKeyDownAt>=250/);
   assert.match(helper, /pencilMode=pencilKeyOriginalMode/);
-  assert.match(script, /document\.addEventListener\("keyup",e=>\{if\(e\.key\.toLowerCase\(\)==="t"\)finishPencilKey\(\);/);
-  assert.match(script, /window\.addEventListener\("blur",\(\)=>\{finishPencilKey\(true\);undoKeyDownAt=null;\}\)/);
+  assert.match(keyboardSource, /document\.addEventListener\("keyup",e=>\{if\(e\.key\.toLowerCase\(\)==="t"\)finishPencilKey\(\);/);
+  assert.match(keyboardSource, /window\.addEventListener\("blur",\(\)=>\{finishPencilKey\(true\);undoKeyDownAt=null;\}\)/);
   assert.doesNotMatch(helper,/event\.repeat|e\.repeat/);
 });
 
 test('U only triggers Undo on a quick key release, not keydown or hold', () => {
   assert.match(html, /id="undo" disabled>Undo \(<strong>u<\/strong>\)<\/button>/);
   assert.doesNotMatch(html, /↶ Undo/);
-  assert.match(script, /\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
-  assert.match(script, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
-  assert.match(script, /if\(\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&undoKeyDownAt!==null\)/);
-  assert.match(script, /performance\.now\(\)-pressedAt<250/);
-  assert.match(script, /pressedAt<250[^\n]+undoMove\(\)/);
-  assert.match(script, /finishPencilKey\(true\);undoKeyDownAt=null/);
-  assert.match(script, /if\(\["TEXTAREA","INPUT","SELECT"\]\.includes\(document\.activeElement\?\.tagName\)\)return;/);
+  assert.match(keyboardSource, /\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
+  assert.match(keyboardSource, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
+  assert.match(keyboardSource, /if\(\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&undoKeyDownAt!==null\)/);
+  assert.match(keyboardSource, /performance\.now\(\)-pressedAt<250/);
+  assert.match(keyboardSource, /pressedAt<250[^\n]+undoMove\(\)/);
+  assert.match(keyboardSource, /finishPencilKey\(true\);undoKeyDownAt=null/);
+  assert.match(keyboardSource, /if\(\["TEXTAREA","INPUT","SELECT"\]\.includes\(document\.activeElement\?\.tagName\)\)return;/);
 });
 
 test('short U press undoes once; held U and lost focus cancel', () => {
-  const helper=sourceBetween('document.addEventListener("keydown"', '\nupdateAvailability();beginStartup();');
+  const helper=keyboardSource;
   assert.match(helper, /!e\.repeat\|\|assistMode!=="light"/);
   // The key is only recorded on keydown; it is consumed and cleared on keyup.
   assert.match(helper, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
-  assert.match(helper, /const pressedAt=undoKeyDownAt;undoKeyDownAt=null/);
+  assert.match(helper, /const\s*pressedAt=undoKeyDownAt;undoKeyDownAt=null/);
   assert.match(helper, /if\(performance\.now\(\)-pressedAt<250/);
 });
 
@@ -152,7 +156,7 @@ test('singleplayer action order, shared switch and ternary assist statistics', (
 });
 
 test('arrow navigation selects top-left initially, moves one cell and clamps edges', () => {
-  const helper=sourceBetween('function moveSelection(key)', '\nlet pencilKeyDownAt=null');
+  const helper=sourceBetween('function moveSelection(key)', '\nlet pencilKeyDownAt = null');
   const context=vm.createContext({});
   vm.runInContext(`
     let n=4,grid=Array.from({length:n},()=>Array(n).fill(0)),selected=-1,
@@ -181,7 +185,7 @@ test('arrow navigation selects top-left initially, moves one cell and clamps edg
 });
 
 test('plus and minus are aliases for existing history keyboard handlers', () => {
-  const helper=sourceBetween('document.addEventListener("keydown",e=>{if(assistSettingsOpen())', '\nupdateAvailability();beginStartup();');
+  const helper=sourceBetween('document.addEventListener("keydown", e => {', '\nupdateAvailability();beginStartup();');
   const context=vm.createContext({});
   vm.runInContext(`
     let undoKeyDownAt=null,now=0,undos=0,redos=0,arrows=0;
