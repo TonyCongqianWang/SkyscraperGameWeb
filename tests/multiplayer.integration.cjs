@@ -691,6 +691,104 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await page.evaluate(()=>puzzleText()),conflict);
   });
 
+  await t.test("editor isolates background cooldown and solver completion without pausing gameplay time", async b => {
+    const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||"/usr/bin/google-chrome",args:["--no-sandbox"]});
+    b.after(()=>browser.close());
+    const page=await browser.newPage();
+    await page.route("https://tonycongqianwang.github.io/**",route=>route.abort());
+    // Complete the current mock worker only when explicitly released, independently
+    // of the page's controlled clock; the actual WASM pipeline has separate tests.
+    await page.route("**/puzzle-solver-worker.js",route=>route.fulfill({
+      contentType:"application/javascript",
+      body:`self.onmessage=({data})=>{if(data.release)self.postMessage({response:"1|10|4|1234234134124123"});};`
+    }));
+    await page.goto(worker.url+"/");
+    await page.locator("#board .cell").first().waitFor();
+    const clockStart=new Date();
+    await page.clock.install({time:clockStart});
+    await page.clock.pauseAt(new Date(clockStart.getTime()+2000));
+    const definition='"'+[...puzzle.clues].join(" ")+'" "'+Array(16).fill(0).join(" ")+'"';
+    await page.evaluate(definition=>{
+      confirmLoad();$("puzzle").value=definition;load();
+      selectBoardCell(0);setCell(1);
+      selectBoardCell(1);setCell(1); // real rejected duplicate, starts the Light cooldown
+    },definition);
+    const live=await page.evaluate(()=>({
+      puzzle:puzzleText(),grid:JSON.stringify(grid),history:history.length,
+      selected,startedAt:stats.startedAt,elapsed:elapsedCentiseconds(),deadline:mpCooldown?.until
+    }));
+    assert.ok(live.deadline);assert.equal(live.history,1);
+    assert.equal(await page.evaluate(()=>validationState),"checking");
+    await page.clock.runFor(200);
+    await page.locator("#edit-puzzle").click();
+    assert.equal(await page.evaluate(()=>stats.startedAt),live.startedAt,"confirmation does not pause or reset time");
+    await page.locator("#editor-confirm").click();
+    await page.locator("#draft-size").selectOption("5");
+    await page.locator("#pad button").filter({hasText:/^5$/}).focus();
+    const editorUI=()=>page.evaluate(()=>({
+      pad:$("pad").innerHTML,board:$("board").innerHTML,
+      source:$("source-note").textContent,status:$("status").textContent,
+      focused:document.activeElement?.textContent,
+      focusedPad:document.activeElement?.matches("#pad button")
+    }));
+    const draft=await editorUI();
+    assert.equal(draft.focused,"5");assert.equal(draft.focusedPad,true);
+    assert.equal(await page.locator("#pad button:enabled").count(),6);
+    assert.equal(await page.evaluate(()=>mpCooldown.until),live.deadline);
+    // Finish the original puzzle's solver while the draft is visible.
+    await page.evaluate(()=>new Promise(resolve=>{
+      const w=puzzleCheckWorker,original=w.onmessage;
+      w.onmessage=event=>{original(event);resolve();};
+      w.postMessage({release:true});
+    }));
+    assert.equal(await page.evaluate(()=>validationState),"unique");
+    assert.deepEqual(await editorUI(),draft,"solver completion leaves the editor and focus alone");
+    await page.clock.runFor(799);
+    assert.equal(await page.evaluate(()=>mpCooldown.until),live.deadline);
+    await page.clock.runFor(1);
+    assert.equal(await page.evaluate(()=>mpCooldown),null,"cooldown expires at its original deadline");
+    assert.deepEqual(await editorUI(),draft,"cooldown expiry leaves the editor and focus alone");
+    assert.equal(await page.locator("#pad button:enabled").count(),6);
+    await page.clock.runFor(2500);
+    await page.locator("#draft-size").selectOption("4");
+    await page.locator("#editor-cancel-draft").click();
+    const restored=await page.evaluate(()=>({
+      puzzle:puzzleText(),grid:JSON.stringify(grid),history:history.length,selected,
+      startedAt:stats.startedAt,elapsed:elapsedCentiseconds()
+    }));
+    assert.deepEqual(restored,{puzzle:live.puzzle,grid:live.grid,history:live.history,
+      selected:live.selected,startedAt:live.startedAt,elapsed:live.elapsed+350});
+    assert.match(await page.locator("#source-note").textContent(),/Unique solution/);
+    assert.equal(await page.locator("#show-solution").isEnabled(),true);
+    assert.equal(await page.locator("#pad button:enabled").count(),4);
+    // Cancel before another cooldown expires: the deadline must still be the same.
+    await page.evaluate(()=>setCell(1));
+    const second=await page.evaluate(()=>mpCooldown.until);
+    await page.locator("#edit-puzzle").click();await page.locator("#editor-confirm").click();
+    await page.clock.runFor(250);
+    await page.locator("#editor-cancel-draft").click();
+    assert.equal(await page.evaluate(()=>mpCooldown.until),second);
+    await page.clock.runFor(750);
+    assert.equal(await page.evaluate(()=>mpCooldown),null);
+    // Apply is the only editor action that starts a fresh game clock.
+    await page.locator("#edit-puzzle").click();await page.locator("#editor-confirm").click();
+    await page.clock.runFor(500);
+    await page.locator("#editor-apply").click();
+    assert.equal(await page.evaluate(()=>elapsedCentiseconds()),0);
+    assert.ok(await page.evaluate(start=>stats.startedAt>start,live.startedAt));
+    // A puzzle completed by its givens has frozen statistics; editing must not unfreeze it.
+    const complete='"'+[...puzzle.clues].join(" ")+'" "'+[...canonical].join(" ")+'"';
+    await page.evaluate(complete=>{confirmLoad();$("puzzle").value=complete;load();},complete);
+    assert.equal(await page.evaluate(()=>stats.frozen),true);
+    const frozen=await page.evaluate(()=>({elapsed:elapsedCentiseconds(),startedAt:stats.startedAt}));
+    await page.locator("#edit-puzzle").click();await page.locator("#editor-confirm").click();
+    await page.clock.runFor(2000);
+    await page.locator("#editor-cancel-draft").click();
+    assert.deepEqual(await page.evaluate(()=>({elapsed:elapsedCentiseconds(),startedAt:stats.startedAt})),frozen);
+    assert.equal(await page.evaluate(()=>stats.frozen),true);
+    await page.clock.resume();
+  });
+
   await t.test("desktop and mobile gameplay, ranking updates, and refresh", async b => {
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",
       args: ["--no-sandbox"]});

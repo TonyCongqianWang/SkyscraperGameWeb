@@ -18,12 +18,22 @@ async function validate(pair) {
  if (!pair[0].toString("utf8").includes("createSkyscraperSolver") ||
      pair[1].length < 8 || !pair[1].subarray(0,8).equals(Buffer.from([0,97,115,109,1,0,0,0])))
   throw Error("Invalid solver asset pair");
- // Execute downloaded code in a separate, time-bounded Node process. The
- // exact candidate bytes (not a different installed solver) are exercised.
+ // Run the exact candidate bytes with enforced Node permissions. This is
+ // defense in depth, not an OS sandbox for deliberately malicious code.
+ // Fail closed on older Node versions (no unrestricted retry).
+ if(Number(process.versions.node.split(".")[0])<26)throw Error("Solver validation requires Node.js 26+ with network permission enforcement.");
  const dir=await mkdtemp(join(tmpdir(),"skyscraper-solver-"));
  try{
-  await Promise.all([writeFile(join(dir,"solver.cjs"),pair[0]),writeFile(join(dir,"solver.wasm"),pair[1])]);
-  await promisify(execFile)(process.execPath,[join(project,"solver-smoke.cjs"),dir],{timeout:15000,maxBuffer:1024*1024});
+  await Promise.all([
+   writeFile(join(dir,"solver.cjs"),pair[0]),writeFile(join(dir,"solver.wasm"),pair[1]),
+   copyFile(join(project,"solver-smoke.cjs"),join(dir,"solver-smoke.cjs")),
+   copyFile(join(project,"solver-fixtures.cjs"),join(dir,"solver-fixtures.cjs"))
+  ]);
+  const {stdout}=await promisify(execFile)(process.execPath,[
+   "--permission","--allow-fs-read="+dir,join(dir,"solver-smoke.cjs"),dir
+  ],{cwd:dir,env:{},timeout:15000,killSignal:"SIGKILL",maxBuffer:1024*1024});
+  if(!stdout.split(/\r?\n/).includes("SKYSCRAPER_SOLVER_VALIDATION_OK"))
+   throw Error("Solver validation exited without explicit success confirmation.");
  }finally{await rm(dir,{recursive:true,force:true});}
  return pair;
 }

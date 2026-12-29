@@ -536,7 +536,7 @@ function cloneInvalidCandidates(source){return new Map([...source].map(([index,v
 function snapshotState(){return {grid:grid.map(row=>row.slice()),invalidCandidates:cloneInvalidCandidates(invalidCandidates)}}
 function restoreState(state){grid=state.grid;invalidCandidates=state.invalidCandidates}
 function puzzleText(){return '"'+clues.join(" ")+'" "'+flatten(initial)+'"'}
-function setStatus(t){feedback=t;$("status").textContent=t;$("status").classList.toggle("error",isInfeasible||/contradiction|infeasible|invalid puzzle/i.test(t))}
+function setStatus(t){feedback=t;if(editorActive)return;$("status").textContent=t;$("status").classList.toggle("error",isInfeasible||/contradiction|infeasible|invalid puzzle/i.test(t))}
 const API_URL="https://tonycongqianwang.github.io/SkyscraperSolver/assets/puzzles/puzzles.js";
 const LEVELS=[["very_easy","Very easy"],["easy","Easy"],["medium","Medium"],["hard","Hard"],["very_hard","Very hard"],["extreme","Extreme"],["extreme_plus","Extreme+"],["extreme_plus_plus","Extreme++"]];
 const V2_LEVELS=[
@@ -848,6 +848,8 @@ function updateHistoryButtons(){
 }
 
 function refreshInput(){
+ // Background gameplay timers still expire, but must not touch the editor pad or focus.
+ if(editorActive)return;
  const active = document.activeElement;
  const focusedPad = active?.matches("#pad button");
  const focusedPicker = active?.matches("#picker-pad button") && !$("picker").hidden;
@@ -1047,13 +1049,13 @@ function boardUnlocked() {
 }
 
 function focusSelectedCell() {
- if (!boardUnlocked() || selected < 0) return;
+ if (editorActive || !boardUnlocked() || selected < 0) return;
  const cell = $("board").querySelectorAll(".cell")[selected];
  if (cell && !cell.disabled) cell.focus({preventScroll: true});
 }
 
 function selectBoardCell(index) {
- if (!boardUnlocked() || selected === index) return;
+ if (editorActive || !boardUnlocked() || selected === index) return;
  confirmLoad();
  if (!$("picker").hidden) closePicker(false);
  selected = index;
@@ -1217,7 +1219,7 @@ function closePicker(restoreFocus = true) {
  const picker = $("picker");
  const hadFocus = !picker.hidden && picker.contains(document.activeElement);
  picker.hidden = true;
- if (restoreFocus && hadFocus && selected >= 0 && gameCanPlay() &&
+ if (!editorActive && restoreFocus && hadFocus && selected >= 0 && gameCanPlay() &&
      !showingSolution() && $("statistics").hidden) {
   $("board").querySelectorAll(".cell")[selected]?.focus({preventScroll: true});
  }
@@ -1373,11 +1375,13 @@ function enterPuzzleEditor(){
  if(initial.length===n)editorDrafts.set(n,{size:n,edge:clues.slice(),givens:initial.flat()});
  // Explicitly choosing an empty grid starts that size blank.
  if(!editCurrent)editorDrafts.set(size,emptyEditorDraft(size));
+ // Keep the live stopwatch and cooldown deadline running throughout the draft session.
  editorActive=true;pendingUndo=null;pencilKeyDownAt=null;
  closePicker();document.body.classList.add("editing-puzzle");document.querySelector("aside.controls").inert=true;
  $("editor-actions").hidden=false;$("puzzle-editor").close();
  $("assist-dialog").style.visibility="hidden";$("statistics").style.visibility="hidden";$("help-popup").style.visibility="hidden";
  switchEditorSize(size);
+ $("status").classList.remove("error");
  $("status").textContent="Select any clue or cell, then enter a height. Use 0, Backspace or Delete to clear.";
  $("board").querySelector(".cell")?.focus({preventScroll:true});
 }
@@ -1386,7 +1390,7 @@ function closePuzzleEditor(){
  document.body.classList.remove("editing-puzzle");document.querySelector("aside.controls").inert=false;
  $("editor-actions").hidden=true;
  for(const id of ["assist-dialog","statistics","help-popup"])$(id).style.visibility="";
- renderPuzzleSource();render(false);$("status").textContent=feedback;
+ renderPuzzleSource();render(false);setStatus(feedback);updateStatistics();
 }
 function applyPuzzleEditor(){
  if(!editorActive)return;

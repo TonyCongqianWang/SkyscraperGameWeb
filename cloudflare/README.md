@@ -34,7 +34,7 @@ Production deploys through the `main` branch.
 
 ## D1 setup and puzzle updates
 
-Use Node.js 24 or later and run `npm ci` from the repository root. Authenticate
+Use Node.js 26 or later and run `npm ci` from the repository root. Authenticate
 with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
 Use `npx wrangler d1 list` to find the databases. On a new account, create

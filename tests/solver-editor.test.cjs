@@ -56,13 +56,18 @@ test("build cache survives a later partial upstream failure and clean output dir
  assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.js")),js);
  assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.wasm")),wasm);
  // A header-valid but broken loader or mismatched binary must not replace the pair.
+ const originalCache=await fsp.readFile(cacheFile);
  for(const bad of [
   async url=>url.pathname.endsWith(".js")?new Response("function createSkyscraperSolver() {}"):fetcher(url),
+  // Both exit with status 0, but neither completed the trusted smoke test.
+  async url=>url.pathname.endsWith(".js")?new Response("function createSkyscraperSolver(){return new Promise(()=>{});} module.exports=createSkyscraperSolver;"):fetcher(url),
+  async url=>url.pathname.endsWith(".js")?new Response("function createSkyscraperSolver(){process.exit(0);} module.exports=createSkyscraperSolver;"):fetcher(url),
   async url=>url.pathname.endsWith(".wasm")?new Response(Buffer.concat([wasm,Buffer.from([255])])):fetcher(url)
  ]){
   assert.equal(await stageSolver(output,{cacheFile,fetcher:bad,fallbacks:[]}),"build cache");
   assert.deepEqual(fs.readFileSync(path.join(output,"solver","solver.js")),js);
   assert.deepEqual(fs.readFileSync(path.join(output,"solver","solver.wasm")),wasm);
+  assert.deepEqual(await fsp.readFile(cacheFile),originalCache);
  }
  await fsp.rm(cacheFile);
  const fail=async url=>{if(url.hostname==="previous.example")return fetcher(url);throw Error("offline");};
@@ -79,4 +84,36 @@ test("structural validation accepts conflicting givens and rejects malformed dat
  const valid='"'+clues+'" "'+givens+'"';
  assert.equal(context.parse(valid).givens.join(" "),givens);
  for(const malformed of [valid+" garbage",'"'+clues+'" "1 2"',valid.replace("1 1","5 1"),valid.replace("1 1","1.0 1"),valid.replace("1 1","-1 1")])assert.throws(()=>context.parse(malformed));
+});
+
+test("solver validation runs with enforced least privilege and no inherited environment",async t=>{
+ const {stageSolver}=await import("../stage-solver.mjs");
+ const dir=await fsp.mkdtemp(path.join(os.tmpdir(),"solver-permissions-"));
+ t.after(()=>fsp.rm(dir,{recursive:true,force:true}));
+ const outside=path.join(dir,"private.txt"),attempt=path.join(dir,"unauthorized.txt");
+ await fsp.writeFile(outside,"private test data");
+ const old=process.env.SKYSCRAPER_TEST_SECRET;
+ process.env.SKYSCRAPER_TEST_SECRET="must not be inherited";
+ t.after(()=>{if(old===undefined)delete process.env.SKYSCRAPER_TEST_SECRET;else process.env.SKYSCRAPER_TEST_SECRET=old;});
+ const {loader,wasm,fetcher}=require("./fixtures/solver-assets.cjs");
+ // The loader itself checks denied operations, then runs the usual fixtures.
+ // The network probe uses loopback only; permission denial must precede I/O.
+ const restricted=Buffer.concat([Buffer.from(`
+ const assert=require("node:assert/strict"),fs=require("node:fs");
+ const denied={code:"ERR_ACCESS_DENIED"};
+ assert.equal(process.env.SKYSCRAPER_TEST_SECRET,undefined);
+ assert.ok(process.permission);
+ assert.throws(()=>fs.readFileSync(${JSON.stringify(outside)}),denied);
+ assert.throws(()=>fs.writeFileSync(${JSON.stringify(attempt)},"bad"),denied);
+ assert.throws(()=>require("node:child_process").spawnSync(process.execPath,["-e","process.exit(0)"]),denied);
+ assert.throws(()=>require("node:net").createConnection({host:"127.0.0.1",port:9}),denied);
+ assert.throws(()=>new (require("node:worker_threads").Worker)("0",{eval:true}),denied);
+ `),loader]);
+ const candidate=async url=>url.pathname.endsWith(".js")?new Response(restricted):fetcher(url);
+ const cacheFile=path.join(dir,"cache.json"),output=path.join(dir,"dist");
+ assert.equal(await stageSolver(output,{cacheFile,fetcher:candidate,fallbacks:[]}),"upstream");
+ assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.js")),restricted);
+ assert.deepEqual(await fsp.readFile(path.join(output,"solver","solver.wasm")),wasm);
+ await assert.rejects(fsp.access(attempt),{code:"ENOENT"});
+ assert.equal(await fsp.readFile(outside,"utf8"),"private test data");
 });

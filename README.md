@@ -36,3 +36,7 @@ Both deployment builds refresh the solver pair from upstream (using its version 
 [Cloudflare Workers](https://skyscrapergameweb.tonycwang.workers.dev) hosts the
 singleplayer game and multiplayer rooms. See the [Cloudflare setup and testing
 guide](cloudflare/README.md). GitHub Pages serves singleplayer.
+
+### Solver validation security
+
+Builds require Node.js 26 or later (see `.node-version` for the Cloudflare Workers Builds runtime, also used by GitHub Actions). Every candidate solver runs under Node's enforced permission model in a temporary directory containing only the loader, WASM and trusted validation scripts. The child receives an empty environment and no write, network, child-process, worker-thread or native-addon grants. The parent requires a successful exit and an explicit fixture-completion marker. Unsupported runtimes fail closed; there is no unrestricted retry. The Node permission model is defense in depth, not a full OS sandbox against malicious code. Upstream signed/immutable release manifests and OS-level isolation would provide stronger assurance and are not introduced here.
