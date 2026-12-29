@@ -731,9 +731,10 @@ function filledMessage(r,c){
 
 function updateNumberButton(button,value){
  const r=Math.floor(selected/n),c=selected%n;
- button.disabled=!!mpCooldown||!gameCanPlay()||showingSolution()||!$("statistics").hidden||isInfeasible||
+ const penCoolingDown = !!mpCooldown && (autoDomains || !pencilMode);
+ button.disabled=penCoolingDown||!gameCanPlay()||showingSolution()||!$("statistics").hidden||isInfeasible||
   !cellEditable(r,c)||(assistMode==="full"&&!isValid(r,c,value));
- if(mpCooldown?.value===value){
+ if(penCoolingDown && mpCooldown.value===value){
   if(!button.classList.contains("mp-cooling")){
    button.style.setProperty("--mp-cooldown-offset",Math.min(0,mpCooldown.until-performance.now()-MP_COOLDOWN_MS)+"ms");
    button.classList.add("mp-cooling");
@@ -744,7 +745,7 @@ function updateNumberButton(button,value){
  }
 }
 
-const pencilLocked=()=>autoDomains||isInfeasible||!!mpCooldown;
+const pencilLocked=()=>autoDomains||isInfeasible;
 
 function updateHistoryButtons(){
  const locked=historyInputLocked();
@@ -756,6 +757,7 @@ function updateHistoryButtons(){
 function refreshInput(){
  const active = document.activeElement;
  const focusedPad = active?.matches("#pad button");
+ const focusedPicker = active?.matches("#picker-pad button") && !$("picker").hidden;
  for(const button of document.querySelectorAll("#pad button,#picker-pad button")){
   const value = Number(button.textContent);
   updateNumberButton(button,value);
@@ -765,13 +767,14 @@ function refreshInput(){
   }
  }
  // Disabling a focused pad button (e.g. on cooldown) can drop focus to body.
- if (focusedPad && active.disabled &&
+ if (active?.disabled &&
      (document.activeElement === document.body || document.activeElement === active)) {
-  focusSelectedCell();
+  if (focusedPad) focusSelectedCell();
+  else if (focusedPicker && boardUnlocked()) $("picker-close").focus({preventScroll: true});
  }
  const locked=!gameCanPlay()||!$("statistics").hidden;
  updateHistoryButtons();
- $("domains").disabled=!assistSettingsOpen()&&(locked||!!mpCooldown);
+ $("domains").disabled=!assistSettingsOpen()&&locked;
  $("show-solution").disabled=locked||!canShowSolution()||!!mpCooldown;
  $("pencil").disabled=locked||pencilLocked();
 
@@ -841,7 +844,9 @@ function markSolutionMismatches(){
 }
 function recordMove(move){redoHistory=[];history.push(snapshotState());moves.push(move);}
 function setCell(value){
- if(!gameCanPlay()||showingSolution()||mpCooldown)return false;
+ if(!gameCanPlay()||showingSolution())return false;
+ // A cooldown blocks assignments, not pencil notes.
+ if(mpCooldown&&(autoDomains||!pencilMode))return false;
  if(isInfeasible){undoRequired();return false;}
  if(!$("statistics").hidden)return;
  confirmLoad();
@@ -911,9 +916,28 @@ function hideSolution(){
  markSolutionMismatches();closePicker();render();
  setStatus(isInfeasible?"Solution hidden. Contradiction remains; undo to continue.":"Solution hidden. Incorrect assignments are marked red.");
 }
-function checkOne(i){if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;confirmLoad();if(isInfeasible)return setStatus("Puzzle is infeasible. Undo to continue.");if(!clues[i])return;const line=getLine(Math.floor(i/n),i%n);if(line.every(x=>x>0)){checked.add(i);setStatus(visible(line)===clues[i]?"✓ Clue satisfied.":"✗ Clue does not match. Review your moves.");}else setStatus("This row or column is not complete yet.");render()}
-// The board is rebuilt on selection, so track clicks by logical cell index,
-// not by the transient DOM element or the browser's global click count.
+function checkOne(i) {
+ if (!boardUnlocked() || !clues[i]) return;
+ confirmLoad();
+ closePicker(false);
+ // Return to the existing selection, or establish the board's first Tab stop.
+ // Do this before reporting the clue result so selection feedback cannot replace it.
+ if (selected < 0) selectBoardCell(0);
+ focusSelectedCell();
+ if (isInfeasible) return setStatus("Puzzle is infeasible. Undo to continue.");
+ const line = getLine(Math.floor(i / n), i % n);
+ if (line.every(x => x > 0)) {
+  checked.add(i);
+  setStatus(visible(line) === clues[i]
+   ? "✓ Clue satisfied."
+   : "✗ Clue does not match. Review your moves.");
+ } else {
+  setStatus("This row or column is not complete yet.");
+ }
+ render();
+}
+// Track clicks by logical cell index, not by a transient DOM element or the
+// browser's global click count; assignment and clue renders rebuild the board.
 const CELL_DOUBLE_CLICK_MS={touch:250,mouse:500,pen:250};
 let previousCellClick=null,cellPointerType=null;
 function resetCellClick(){previousCellClick=null;cellPointerType=null;}
@@ -938,6 +962,7 @@ function focusSelectedCell() {
 function selectBoardCell(index) {
  if (!boardUnlocked() || selected === index) return;
  confirmLoad();
+ if (!$("picker").hidden) closePicker(false);
  selected = index;
  const solved = isSolved();
  $("board").querySelectorAll(".cell").forEach((cell, i) => {
@@ -953,7 +978,7 @@ function render(preserveFocus = true) {
  const solved=isSolved(),b=$("board");
  const active = document.activeElement;
  // Save the logical button, not its soon-to-be-detached DOM node.
- const focusSelector = ["#board .cell", "#board .clue", "#pad button"]
+ const focusSelector = ["#board .cell", "#pad button"]
   .find(selector => active?.matches(selector));
  const focusIndex = focusSelector
   ? Array.from(document.querySelectorAll(focusSelector)).indexOf(active)
@@ -981,7 +1006,7 @@ function render(preserveFocus = true) {
    e.tabIndex = i === (selected >= 0 ? selected : 0) ? 0 : -1;
    e.onfocus = () => selectBoardCell(i);
    e.onclick=event=>{
-    if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden){resetCellClick();return;}
+    if(!boardUnlocked()){resetCellClick();return;}
     // Older browsers dispatch click as MouseEvent; remember the actual
     // pointerdown type as a fallback, even when the board is rebuilt.
     const pointerType=event.detail>0?(event.pointerType||cellPointerType||(event.sourceCapabilities?.firesTouchEvents?"touch":"mouse")):null;
@@ -1019,7 +1044,7 @@ function render(preserveFocus = true) {
  updateHistoryButtons();
  $("pencil").disabled=locked||pencilLocked();
  const settingsOpen=assistSettingsOpen();
- $("domains").disabled=!settingsOpen&&(locked||!!mpCooldown);
+ $("domains").disabled=!settingsOpen&&locked;
  $("stats-toggle").disabled=settingsOpen;
  $("help-toggle").disabled=settingsOpen;
  if(settingsOpen)renderAssistOptions();
@@ -1087,7 +1112,7 @@ function closePicker(restoreFocus = true) {
  }
 }
 function openPicker(i){
- if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
+ if(!boardUnlocked())return;
  if(isInfeasible)return undoRequired();
  confirmLoad();
  const r=Math.floor(i/n),c=i%n;selected=i;render();
@@ -1100,7 +1125,8 @@ function openPicker(i){
  // Center over the clicked cell; clamp to viewport near edges and on phones.
  picker.style.left=Math.max(8,Math.min(window.innerWidth-w-8,rect.left+rect.width/2-w/2))+"px";
  picker.style.top=Math.max(8,Math.min(window.innerHeight-h-8,rect.top+rect.height/2-h/2))+"px";
- pad.querySelector("button:not(:disabled)")?.focus();
+ const target = pad.querySelector("button:not(:disabled)") || $("picker-close");
+ target.focus({preventScroll: true});
 }
 $("picker-close").onclick=closePicker;
 document.addEventListener("pointerdown",e=>{
@@ -1108,9 +1134,6 @@ document.addEventListener("pointerdown",e=>{
   resetCellClick();
   if(!$("picker").hidden&&!$("picker").contains(e.target))closePicker(false);
  }else if(e.isPrimary&&e.button===0){
-  // Keep the existing cooldown lock without allowing pointer focus to select
-  // a different cell during that interval.
-  if(mpCooldown){e.preventDefault();resetCellClick();return;}
   cellPointerType=e.pointerType||"mouse";
  }else resetCellClick();
 });
@@ -1168,7 +1191,7 @@ $("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener(
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
 function moveSelection(key) {
- if (!gameCanPlay() || showingSolution() || mpCooldown ||
+ if (!gameCanPlay() || showingSolution() ||
      !$("statistics").hidden || grid.length !== n) return false;
 
  const origin = selected >= 0 && selected < n * n ? selected : 0;

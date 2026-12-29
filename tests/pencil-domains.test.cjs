@@ -81,7 +81,7 @@ test('auto domains forces pen and disables pencil toggle', () => {
   assert.match(html, /id="domains" aria-haspopup="dialog"/);
   assert.doesNotMatch(html,/id="check"/);
   assert.match(script,/if\(autoDomains\)\{pencilMode=false;/);
-  assert.match(script,/const pencilLocked=\(\)=>autoDomains\|\|isInfeasible\|\|!!mpCooldown/);
+  assert.match(script,/const pencilLocked=\(\)=>autoDomains\|\|isInfeasible;/);
   assert.match(script,/updateNumberButton\(btn,v\)/);
   assert.match(script,/assistMode==="full"&&!isValid\(r,c,value\)/);
 });
@@ -147,7 +147,7 @@ test('arrow navigation moves from virtual top-left and clamps edges', () => {
     const $=id=>id==="statistics"?{hidden:true}:{querySelectorAll:()=>cells};
     ${helper}
     globalThis.api={move:moveSelection,select:i=>{selected=i},get:()=>selected,
-      focus:()=>focused,lock:()=>{locked=true}};
+      focus:()=>focused,cooldown:()=>{mpCooldown={value:1,until:1000}},lock:()=>{locked=true}};
   `,context);
   const a=context.api;
   for (const [key, index] of [['ArrowUp',0],['ArrowDown',4],['ArrowLeft',0],['ArrowRight',1]]) {
@@ -165,7 +165,9 @@ test('arrow navigation moves from virtual top-left and clamps edges', () => {
   a.select(3); a.move('ArrowRight'); assert.equal(a.get(),3);
   a.select(15); a.move('ArrowDown'); assert.equal(a.get(),15);
   assert.equal(a.focus(),15);
-  a.lock(); assert.equal(a.move('ArrowLeft'),false); assert.equal(a.get(),15);
+  a.cooldown(); assert.equal(a.move('ArrowLeft'),true); assert.equal(a.get(),14);
+  assert.equal(a.focus(),14);
+  a.lock(); assert.equal(a.move('ArrowLeft'),false); assert.equal(a.get(),14);
 });
 
 test('plus and minus are aliases for existing history keyboard handlers', () => {

@@ -98,7 +98,7 @@ const mpDetectDeadEnds=settings=>mpModeFor(settings)!=="off"||settings?.deadEndD
 
 function mpHintAvailable(kind){
  const r=Math.floor(selected/n),c=selected%n;
- return mpConnected&&mpCanPlay()&&$("statistics").hidden&&!mpCooldown&&
+ return mpConnected&&mpCanPlay()&&$("statistics").hidden&&(!mpCooldown||kind==="check")&&
   selected>=0&&grid[r]?.[c]!==undefined&&!initial[r][c]&&
   (kind!=="check"||!!grid[r][c])&&(mpState.round.hints?.[kind]??0)>0;
 }

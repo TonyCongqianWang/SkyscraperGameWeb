@@ -327,6 +327,14 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.ok(await page.evaluate(() => grid.flat().every(v => v === 0)));
     assert.match(await page.locator("#status").innerText(), /select a cell.*mouse or arrow keys/i);
     assert.equal(await page.locator('#board .clue:not([tabindex="-1"])').count(), 0);
+    // A clue is game interaction, even before the first selection.
+    await page.locator("#board .clue:enabled").first().click();
+    await expectCell(0);
+    assert.match(await page.locator("#status").innerText(), /not complete yet/);
+    await page.keyboard.press("1");
+    assert.equal(await page.evaluate(() => grid[0][0]), 1);
+    await expectCell(0);
+    await fresh();
     // Focus the first tabbable element before the board, then Tab into it.
     await page.evaluate(() => {
       const first = document.createElement("button");
@@ -454,10 +462,17 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await expectCell(1);
     assert.equal(await page.evaluate(() => grid[0][1]), 2);
 
-    // Clues are pointer-only, retain feedback, and never select a cell.
+    // Clues are pointer-only, retain feedback, and return to the selected cell.
     await page.locator("#board .clue:enabled").first().click();
     assert.match(await page.locator("#status").innerText(), /not complete yet/);
-    assert.equal(await page.evaluate(() => selected), 1);
+    await expectCell(1);
+    await page.keyboard.press("ArrowRight");
+    await expectCell(2);
+    await page.keyboard.press("3");
+    assert.equal(await page.evaluate(() => grid[0][2]), 3);
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("ArrowLeft");
+    await expectCell(1);
 
     // Native form controls and Tab navigation must not lose focus on render.
     await page.locator("#puzzle").focus();
@@ -491,13 +506,89 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await expectCell(0);
     await page.keyboard.press("ArrowRight");
     await expectCell(1);
+    // Keep both history stacks populated so blocked Undo/Redo are meaningful.
+    await page.keyboard.press("2");
+    await page.keyboard.press("u");
+    assert.equal(await page.evaluate(() => history.length), 1);
+    assert.equal(await page.evaluate(() => redoHistory.length), 1);
+    const clockStart = new Date();
+    await page.clock.install({time: clockStart});
+    await page.clock.pauseAt(new Date(clockStart.getTime() + 2000));
     await page.locator("#pad button").first().focus();
     await page.keyboard.press("Enter");
     assert.ok(await page.evaluate(() => !!mpCooldown));
     await expectCell(1);
-    await page.locator("#pad button:enabled").first().waitFor();
-    assert.equal(await page.evaluate(() => grid[0][1]), 0);
-    await expectCell(1);
+    const deadline = await page.evaluate(() => mpCooldown.until);
+    const assignmentState = () => page.evaluate(() => ({
+      grid: grid.flat(), history: history.length, redo: redoHistory.length
+    }));
+    const before = await assignmentState();
+    const stillCooling = async () => {
+      assert.equal(await page.evaluate(() => mpCooldown?.until), deadline);
+      assert.deepEqual(await assignmentState(), before);
+    };
+
+    // Mouse, arrows, Tab, and clue checking do not change the cooldown.
+    await page.locator("#board .cell").nth(4).click();
+    await expectCell(4);
+    await page.keyboard.press("ArrowRight");
+    await expectCell(5);
+    await page.keyboard.press("Tab");
+    assert.equal(await page.locator("#board .cell:focus").count(), 0);
+    await page.keyboard.press("Shift+Tab");
+    await expectCell(5);
+    await page.locator("#board .clue:enabled").first().click();
+    await expectCell(5);
+    assert.match(await page.locator("#status").innerText(), /not complete yet/);
+    await stillCooling();
+
+    // All Pen assignment paths and both history stacks remain blocked.
+    await page.keyboard.press("2");
+    assert.equal(await page.locator("#pad button:enabled").count(), 0);
+    await page.locator("#board .cell").first().click();
+    await expectCell(0);
+    for (const key of ["Delete","Backspace","u","-","r","+","Control+z","Control+Shift+z"]) {
+      await page.keyboard.press(key);
+    }
+    assert.equal(await page.locator("#undo").isEnabled(), false);
+    assert.equal(await page.locator("#redo").isEnabled(), false);
+    await stillCooling();
+
+    // The picker can open while cooling down, but cannot enter Pen values.
+    await page.locator("#board .cell").nth(1).dblclick();
+    assert.equal(await page.locator("#picker").isVisible(), true);
+    assert.equal(await page.locator("#picker-pad button:enabled").count(), 0);
+    assert.equal(await page.locator("#picker-close:focus").count(), 1);
+    await page.keyboard.press("ArrowDown");
+    await expectCell(5);
+    assert.equal(await page.locator("#picker").isVisible(), false);
+
+    // Pencil operations are not assignments; the original timer persists.
+    assert.equal(await page.locator("#pencil").isEnabled(), true);
+    await page.keyboard.press("t");
+    await expectCell(5);
+    await page.keyboard.press("3");
+    assert.match(await page.locator("#board .cell").nth(5).getAttribute("aria-label"), /pencil marks 3/);
+    await page.keyboard.press("3");
+    assert.doesNotMatch(await page.locator("#board .cell").nth(5).getAttribute("aria-label"), /pencil marks/);
+    await page.locator("#board .cell").nth(5).dblclick();
+    await page.locator("#picker-pad button").getByText("4", {exact: true}).click();
+    assert.match(await page.locator("#board .cell").nth(5).getAttribute("aria-label"), /pencil marks 4/);
+    await expectCell(5);
+    await page.keyboard.press("t");
+    assert.equal(await page.locator("#pad button:enabled").count(), 0);
+    await stillCooling();
+
+    // Verify that the exact original deadline, not a later action, unlocks Pen.
+    await page.clock.runFor(999);
+    await stillCooling();
+    await page.clock.runFor(1);
+    assert.equal(await page.evaluate(() => mpCooldown), null);
+    await expectCell(5);
+    await page.keyboard.press("2");
+    assert.equal(await page.evaluate(() => grid[1][1]), 2);
+    await expectCell(5);
+    await page.clock.resume();
     await fresh();
   });
 
@@ -567,6 +658,13 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await alice.locator("#mp-game").waitFor();
     assert.equal(await alice.evaluate(() => selected), -1);
     assert.equal(await alice.locator("#board .cell:focus").count(), 0);
+    // A touch clue before selection also establishes the top-left Tab stop.
+    assert.equal(await bob.evaluate(() => selected), -1);
+    await bob.locator("#board .clue:enabled").first().tap();
+    assert.equal(await bob.evaluate(() => selected), 0);
+    assert.equal(await bob.locator("#board .cell").first().evaluate(
+      el => document.activeElement === el), true);
+    assert.match(await bob.locator("#status").innerText(), /not complete yet/);
     await alice.evaluate(() => document.activeElement.blur());
     assert.equal(await alice.locator('#board .cell[tabindex="0"]').count(), 1);
     assert.equal(await alice.locator('#board .clue:not([tabindex="-1"])').count(), 0);
@@ -861,7 +959,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await wrong.tap();
     assert.equal(await wrong.evaluate(button => getComputedStyle(button).animationName), "mp-refill");
     assert.equal(await right.isEnabled(), false);
-    assert.equal(await lightPencil.isEnabled(), false);
+    assert.equal(await lightPencil.isEnabled(), true);
     const until = await bob.evaluate(() => mpCooldown.until);
     await bob.keyboard.press("1");
     assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /empty/);
@@ -873,13 +971,72 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await right.tap();
     assert.match(await squares(bob).nth(0).getAttribute("aria-label"), /value 1/);
 
-    await squares(alice).nth(0).click();
-    await alice.keyboard.press("3");
-    await alice.locator("#pad button.mp-cooling").getByText("3", {exact: true}).waitFor();
-    assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /empty/);
-    await alice.locator("#pad button:enabled").first().waitFor();
+    // Same assignment-only cooldown on the real multiplayer desktop board.
+    const mpExpectCell = async index => {
+      assert.equal(await alice.evaluate(() => selected), index);
+      assert.equal(await squares(alice).nth(index).evaluate(el => document.activeElement === el), true);
+      assert.equal(await alice.locator('#board .cell[tabindex="0"]').count(), 1);
+      assert.equal(await squares(alice).nth(index).getAttribute("tabindex"), "0");
+    };
+    await alice.locator("#board .clue:enabled").first().click();
+    await mpExpectCell(0);
     await alice.keyboard.press("1");
     assert.match(await squares(alice).nth(0).getAttribute("aria-label"), /value 1/);
+    await alice.keyboard.press("ArrowRight");
+    await mpExpectCell(1);
+    await alice.keyboard.press("2");
+    await alice.keyboard.press("u");
+    const mpClockStart = new Date();
+    await alice.clock.install({time: mpClockStart});
+    await alice.clock.pauseAt(new Date(mpClockStart.getTime() + 2000));
+    await alice.keyboard.press("1");
+    await alice.locator("#pad button.mp-cooling").getByText("1", {exact: true}).waitFor();
+    const mpDeadline = await alice.evaluate(() => mpCooldown.until);
+    const mpAssignments = () => alice.evaluate(() => ({
+      grid: grid.flat(), history: history.length, redo: redoHistory.length
+    }));
+    const mpBefore = await mpAssignments();
+    await squares(alice).nth(8).click();
+    await mpExpectCell(8);
+    await alice.keyboard.press("ArrowRight");
+    await mpExpectCell(9);
+    await alice.keyboard.press("Tab");
+    assert.equal(await alice.locator("#board .cell:focus").count(), 0);
+    await alice.keyboard.press("Shift+Tab");
+    await mpExpectCell(9);
+    await alice.locator("#board .clue:enabled").first().click();
+    await mpExpectCell(9);
+    assert.match(await alice.locator("#status").innerText(), /not complete yet/);
+    await alice.keyboard.press("2");
+    await squares(alice).nth(0).click();
+    await mpExpectCell(0);
+    for (const key of ["Delete","u","r","Control+z","Control+Shift+z"]) {
+      await alice.keyboard.press(key);
+    }
+    assert.equal(await alice.locator("#undo").isEnabled(), false);
+    assert.equal(await alice.locator("#redo").isEnabled(), false);
+    assert.equal(await alice.locator("#mp-reveal").isEnabled(), false);
+    assert.equal(await alice.locator("#mp-check").isEnabled(), true);
+    await squares(alice).nth(1).dblclick();
+    assert.equal(await alice.locator("#picker-pad button:enabled").count(), 0);
+    await alice.keyboard.press("ArrowDown");
+    await mpExpectCell(5);
+    assert.equal(await alice.locator("#picker").isVisible(), false);
+    await alice.keyboard.press("ArrowUp");
+    await mpExpectCell(1);
+    await alice.keyboard.press("t");
+    await alice.keyboard.press("4");
+    assert.match(await squares(alice).nth(1).getAttribute("aria-label"), /pencil marks 4/);
+    await alice.keyboard.press("t");
+    assert.equal(await alice.locator("#pad button:enabled").count(), 0);
+    assert.equal(await alice.evaluate(() => mpCooldown.until), mpDeadline);
+    assert.deepEqual(await mpAssignments(), mpBefore);
+    await alice.clock.runFor(1000);
+    assert.equal(await alice.evaluate(() => mpCooldown), null);
+    await mpExpectCell(1);
+    await alice.keyboard.press("2");
+    assert.match(await squares(alice).nth(1).getAttribute("aria-label"), /value 2/);
+    await alice.clock.resume();
 
     for (const mode of ["Light", "Full"]) {
       await alice.locator("#mp-end").click();
