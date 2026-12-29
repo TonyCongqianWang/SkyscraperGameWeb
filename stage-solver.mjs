@@ -1,8 +1,11 @@
 // Keep the loader and WASM as one atomic cache record, outside the build output.
-import {mkdir, readFile, writeFile, rename, copyFile} from "node:fs/promises";
+import {mkdir, readFile, writeFile, rename, copyFile, mkdtemp, rm} from "node:fs/promises";
 import {resolve, dirname, join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {randomUUID} from "node:crypto";
+import {tmpdir} from "node:os";
+import {execFile} from "node:child_process";
+import {promisify} from "node:util";
 
 const project = fileURLToPath(new URL(".", import.meta.url));
 export const upstream = "https://tonycongqianwang.github.io/SkyscraperSolver/assets/solver/";
@@ -11,10 +14,17 @@ const previousDeployments = [
  "https://skyscrapergameweb.tonycwang.workers.dev/solver/"
 ];
 const names = ["solver.js","solver.wasm"];
-function validate(pair) {
+async function validate(pair) {
  if (!pair[0].toString("utf8").includes("createSkyscraperSolver") ||
      pair[1].length < 8 || !pair[1].subarray(0,8).equals(Buffer.from([0,97,115,109,1,0,0,0])))
   throw Error("Invalid solver asset pair");
+ // Execute downloaded code in a separate, time-bounded Node process. The
+ // exact candidate bytes (not a different installed solver) are exercised.
+ const dir=await mkdtemp(join(tmpdir(),"skyscraper-solver-"));
+ try{
+  await Promise.all([writeFile(join(dir,"solver.cjs"),pair[0]),writeFile(join(dir,"solver.wasm"),pair[1])]);
+  await promisify(execFile)(process.execPath,[join(project,"solver-smoke.cjs"),dir],{timeout:15000,maxBuffer:1024*1024});
+ }finally{await rm(dir,{recursive:true,force:true});}
  return pair;
 }
 async function download(root, fetcher) {
@@ -27,18 +37,29 @@ async function download(root, fetcher) {
 }
 export async function stageSolver(output, {
  cacheFile=resolve(project,".cache/skyscraper-solver.json"),
- fetcher=fetch, fallbacks=previousDeployments, skip=process.env.SKIP_SOLVER_CACHE==="1"
+ fetcher=fetch, fallbacks=previousDeployments
 }={}) {
  await mkdir(output,{recursive:true});
  if(resolve(output)!==resolve(project))await copyFile(join(project,"puzzle-solver-worker.js"),join(output,"puzzle-solver-worker.js"));
- if(skip)return "skipped";
  let pair,source;
- try {pair=await download(upstream,fetcher);source="upstream";}
+ try {
+  // The documented default version directory keeps the loader and binary on
+  // the same release; older deployments also expose the stable root aliases.
+  let root=upstream;
+  try{
+   const response=await fetcher(new URL("versions.json",upstream),{signal:AbortSignal.timeout(8000)});
+   if(response.ok){
+    const manifest=await response.json(),version=manifest.versions.find(v=>v.id===manifest.default);
+    if(["solver.js","release/solver.js","prerelease/solver.js"].includes(version?.path))root=new URL(".",new URL(version.path,upstream)).href;
+   }
+  }catch(error){console.warn("Solver version manifest unavailable; using stable asset URLs.");}
+  pair=await download(root,fetcher);source="upstream";
+ }
  catch(error){console.warn("Could not refresh solver:",error.message);}
  if(!pair){
   try{
    const saved=JSON.parse(await readFile(cacheFile,"utf8"));
-   pair=validate(names.map(name=>Buffer.from(saved[name],"base64")));source="build cache";
+   pair=await validate(names.map(name=>Buffer.from(saved[name],"base64")));source="build cache";
   }catch(error){console.warn("No usable local solver cache:",error.message);}
  }
  if(!pair){

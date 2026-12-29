@@ -104,7 +104,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await rm(state, {recursive: true, force: true});
   });
 
-  execFileSync(process.execPath, ["cloudflare/build.mjs"], {cwd: root});
+  execFileSync(process.execPath, ["cloudflare/build.mjs","--test-solver-fixture"], {cwd: root});
   localWrangler(state, "d1", "migrations", "apply", "DB");
   localWrangler(state, "d1", "execute", "DB", "--command",
     `INSERT INTO puzzles VALUES
@@ -630,6 +630,18 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await given.textContent(),"1");
     await page.keyboard.press("Backspace");
     assert.equal(await given.textContent(),"");
+    await page.locator("#draft-size").selectOption("5");
+    assert.equal(await page.locator("#board .cell").count(),25);
+    await top.click();await page.keyboard.press("2");
+    await page.locator("#draft-size").selectOption("4");
+    assert.equal(await top.textContent(),"4");
+    await page.locator("#draft-size").selectOption("5");
+    assert.equal(await top.textContent(),"2");
+    await page.locator("#editor-clear").click();
+    assert.equal(await top.textContent(),"");
+    await page.locator("#draft-size").selectOption("4");
+    assert.equal(await top.textContent(),"4");
+    assert.equal(await page.evaluate(()=>puzzleText()),previous,"live puzzle not modified during edit");
     await page.locator("#editor-apply").click();
     await page.waitForFunction(()=>document.querySelector("#source-note").textContent.includes("Unique solution."));
     assert.equal(await page.locator("#show-solution").isEnabled(),true);
@@ -648,6 +660,23 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
       await page.waitForFunction(message=>document.querySelector("#source-note").textContent.includes(message),message);
       assert.equal(await page.locator("#show-solution").isEnabled(),false);
     }
+    const before=await page.evaluate(()=>puzzleText());
+    await page.locator("#edit-puzzle").click();
+    await page.locator("#editor-confirm").click();
+    await top.click();await page.keyboard.press("2");await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(()=>puzzleText()),before);
+    await page.locator("#edit-puzzle").click();
+    await page.locator("#editor-confirm").click();
+    await given.click();await page.keyboard.press("1");await page.keyboard.press("ArrowRight");await page.keyboard.press("1");
+    await page.locator("#editor-apply").click();
+    assert.match(await page.locator("#source-note").textContent(),/No solution/);
+    const conflict=await page.evaluate(()=>puzzleText());
+    await page.evaluate(()=>confirmLoad());
+    await page.locator("#puzzle").fill(conflict);await page.locator("#load").click();
+    assert.equal(await page.evaluate(()=>puzzleText()),conflict);
+    assert.match(await page.locator("#source-note").textContent(),/No solution/);
+    await page.locator("#puzzle").fill(conflict+" garbage");await page.locator("#load").click();
+    assert.equal(await page.evaluate(()=>puzzleText()),conflict);
   });
 
   await t.test("desktop and mobile gameplay, ranking updates, and refresh", async b => {

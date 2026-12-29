@@ -88,7 +88,7 @@ test('auto domains forces pen and disables pencil toggle', () => {
 
 test('new puzzles clear pencil notes while ordinary Undo does not', () => {
   assert.match(script,/function resetBoard\(\)\{grid=initial\.map\(row=>row\.slice\(\)\);manualCandidates=new Map\(\)/);
-  assert.match(script,/grid=initial\.map\(row=>row\.slice\(\)\);manualCandidates=new Map\(\);invalidCandidates=new Map\(\)/);
+  assert.match(script,/function applyPuzzleDefinition\(definition,source\)\{[\s\S]*?resetBoard\(\)/);
   assert.doesNotMatch(sourceBetween('function snapshotState()', '\nfunction puzzleText()'), /manualCandidates/);
 });
 

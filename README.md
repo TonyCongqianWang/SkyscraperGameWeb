@@ -15,7 +15,7 @@ A browser-playable Skyscrapers game with singleplayer and multiplayer on Cloudfl
 
 Local and imported puzzles are checked by the SkyscraperSolver WASM solver in a background worker. The board reports whether there is no solution, a unique solution, or multiple solutions. Show / hide solution is enabled only for unique puzzles. A failed or timed-out check is reported separately. Local difficulty is not guaranteed.
 
-Use **Edit / create puzzle** beside Import / Export to enter edit mode on the normal game board. Choose the current puzzle (clues and givens only) or an empty grid of size 4–9 in the confirmation dialog. Confirming discards current solving progress, notes, history and statistics. Select any clue or cell, use the number pad or keyboard to edit, and press 0, Backspace or Delete to clear. Finish editing to validate and play the new puzzle.
+Use **Edit / create puzzle** beside Import / Export to edit clues and givens on the normal board, using the number pad or keyboard. Each grid size has a temporary draft; switching sizes restores that draft. Cancel or Escape preserves your game; Finish editing replaces the puzzle and resets solving progress. Structurally valid conflicting givens and other unsolvable definitions can be edited, exported and imported again.
 
 ## Curated puzzles
 
@@ -31,7 +31,7 @@ Set **Settings → Pages → Build and deployment** to **GitHub Actions**. The w
 
 For local development, serve the directory with a static HTTP server. Curated puzzles require network access. The solver worker first uses the locally staged loader and binary, then the same published SkyscraperSolver source as the puzzle bank. Run `node stage-solver.mjs .` to stage the assets locally (the generated `solver/` directory is ignored).
 
-Both deployment builds refresh the solver pair from upstream. If unavailable, they reuse the last valid pair in the persistent build cache or recover it from an existing deployment. If no pair can be recovered, the build fails rather than publishing a site without a solver. GitHub Pages also restores and saves the cache through GitHub Actions.
+Both deployment builds refresh the solver pair from upstream (using its version manifest when available). Before caching any pair, a bounded Node process instantiates the actual WASM module and checks known unique, multiple, unsolvable and given-height fixtures. If unavailable, they reuse the last valid pair in the persistent build cache or recover it from an existing deployment. If no pair can be recovered, the build fails rather than publishing a site without a solver. GitHub Pages also restores and saves the cache through GitHub Actions. Ordinary regression tests use isolated deterministic asset fixtures; the real WASM integration CI job separately builds both deployment outputs and exercises the staged solver in Chromium with the upstream website blocked.
 
 [Cloudflare Workers](https://skyscrapergameweb.tonycwang.workers.dev) hosts the
 singleplayer game and multiplayer rooms. See the [Cloudflare setup and testing
