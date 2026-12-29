@@ -226,7 +226,7 @@ function mpApply(s,index=s.round.puzzleIndex,entry=null){
   history=[];redoHistory=[];moves=[];invalidCandidates=new Map();lastMove=-1;
  }
  isInfeasible=evaluateState();
- $("mp-game").hidden=false;render();
+ $("mp-game").hidden=false;render(false);
  if(isInfeasible)undoRequired();
  else setStatus("Round started. Solve your own board!");
 }

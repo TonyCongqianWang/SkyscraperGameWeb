@@ -349,6 +349,23 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await expectCell(0);
     await page.keyboard.press("Control+Shift+z");
     await expectCell(0);
+    assert.equal(await page.evaluate(() => grid[0][0]), 1);
+
+    // Check overlapping physical keys in the browser as well as deterministic
+    // duration and repeat cases in the unit tests.
+    await page.keyboard.down("u");
+    await page.keyboard.down("-");
+    await page.keyboard.up("-");
+    assert.equal(await page.evaluate(() => grid[0][0]), 1);
+    await page.keyboard.up("u");
+    assert.equal(await page.evaluate(() => grid[0][0]), 0);
+    await expectCell(0);
+    await page.keyboard.press("NumpadAdd");
+    assert.equal(await page.evaluate(() => grid[0][0]), 1);
+    await expectCell(0);
+    await page.keyboard.press("NumpadSubtract");
+    assert.equal(await page.evaluate(() => grid[0][0]), 0);
+    await expectCell(0);
 
     // A clamped arrow must close the picker and return focus to the cell.
     await page.locator("#board .cell").first().dblclick();
@@ -363,6 +380,19 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await page.locator("#board .cell").nth(1).dblclick();
     await page.keyboard.press("Escape");
     await expectCell(1);
+    await page.locator("#board .cell").nth(1).dblclick();
+    await page.locator("#picker-pad button").getByText("2", {exact: true}).click();
+    assert.equal(await page.evaluate(() => grid[0][1]), 2);
+    assert.equal(await page.locator("#picker").isVisible(), false);
+    await expectCell(1);
+
+    // The statistics overlay blocks game shortcuts.
+    await page.locator("#stats-toggle").click();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("-");
+    assert.equal(await page.evaluate(() => selected), 1);
+    assert.equal(await page.evaluate(() => grid[0][1]), 2);
+    await page.locator("#stats-close").click();
 
     // Native form controls and Tab navigation must not lose focus on render.
     await page.locator("#puzzle").focus();
@@ -373,8 +403,19 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await page.evaluate(() => selected), 1);
     await page.locator("#board .cell").nth(1).focus();
     await page.keyboard.press("Tab");
-    assert.equal(await page.locator("#board .cell").nth(1).evaluate(
-      el => document.activeElement === el), false);
+    const tabbed = page.locator("#board .cell").nth(2);
+    assert.equal(await tabbed.evaluate(el => document.activeElement === el), true);
+    await page.evaluate(() => render());
+    assert.equal(await tabbed.evaluate(el => document.activeElement === el), true);
+    assert.equal(await page.evaluate(() => selected), 1);
+    await page.evaluate(() => resetBoard());
+    assert.equal(await page.evaluate(() => selected), -1);
+    assert.equal(await page.locator("#board .cell:focus").count(), 0);
+    await page.locator("#board .cell").first().focus();
+    await page.evaluate(() => render());
+    assert.equal(await page.locator("#board .cell").first().evaluate(
+      el => document.activeElement === el), true);
+    assert.equal(await page.evaluate(() => selected), -1);
     await fresh();
   });
 

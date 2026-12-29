@@ -213,6 +213,11 @@ test('plus and minus are aliases for existing history keyboard handlers', () => 
   assert.deepEqual([...a.counts()],[3,1,1]);
   a.fire('keydown','-',{ctrlKey:true});a.fire('keyup','-');
   a.lock();a.fire('keydown','-');a.fire('keyup','-');
+  // Redo retains Shift-generated plus and keypad support.
+  a.fire('keydown','+',{code:'NumpadAdd'});
+  a.fire('keydown','+',{code:'Equal',shiftKey:true});
+  a.fire('keydown','+',{code:'NumpadAdd',repeat:true});
+  assert.deepEqual([...a.counts()],[3,3,1]);
   a.input();a.fire('keydown','ArrowRight');a.fire('keydown','+');
-  assert.deepEqual([...a.counts()],[3,1,1]);
+  assert.deepEqual([...a.counts()],[3,3,1]);
 });

@@ -57,7 +57,8 @@ patch('$("stat-domains").textContent=assistLabel(stats.domainAssist);',
 patch("function gameCanPlay(){return !assistSettingsOpen();}", "function gameCanPlay(){return mpCanPlay();}");
 patch("function canShowSolution(){return solutionKnown;}", "function canShowSolution(){return mpCanReviewSolution();}");
 patch('function refreshInput(){', 'function refreshInput(){mpRenderHints();');
-patch('function render(){', 'function render(){mpRenderHints();');
+patch('function render(preserveFocus = true) {',
+  'function render(preserveFocus = true) {mpRenderHints();');
 patch('$("show-solution").disabled=settingsOpen||!$("statistics").hidden||!canShowSolution()||!!mpCooldown;\n}', '$("show-solution").disabled=!$("statistics").hidden||!canShowSolution()||!!mpCooldown;mpRenderReview();mpSyncBoard();\n}');
 patch('function showStatistics(show){', 'function showStatistics(show){if(!show&&mpShouldAdvance()){mpAdvance();return;}');
 patch('$("domains").onclick=()=>{', '$("domains").onclick=()=>{return;');
