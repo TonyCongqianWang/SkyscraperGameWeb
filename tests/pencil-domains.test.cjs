@@ -116,9 +116,9 @@ test('tap T is permanent; hold T is temporary, without using key-repeat events',
 test('U only triggers Undo on a quick key release, not keydown or hold', () => {
   assert.match(html, /id="undo" disabled>Undo \(<strong>u<\/strong>\)<\/button>/);
   assert.doesNotMatch(html, /↶ Undo/);
-  assert.match(script, /e\.key\.toLowerCase\(\)==="u"&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
+  assert.match(script, /\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
   assert.match(script, /if\(undoKeyDownAt===null\)undoKeyDownAt=performance\.now\(\)/);
-  assert.match(script, /if\(e\.key\.toLowerCase\(\)==="u"&&undoKeyDownAt!==null\)/);
+  assert.match(script, /if\(\(e\.key\.toLowerCase\(\)==="u"\|\|e\.key==="-"\)&&undoKeyDownAt!==null\)/);
   assert.match(script, /performance\.now\(\)-pressedAt<250/);
   assert.match(script, /pressedAt<250[^\n]+undoMove\(\)/);
   assert.match(script, /finishPencilKey\(true\);undoKeyDownAt=null/);
@@ -149,4 +149,64 @@ test('singleplayer action order, shared switch and ternary assist statistics', (
   assert.match(script, /domainAssist:assistMode,/);
   assert.match(script, /stats\.domainAssist=mode/);
   assert.match(script, /stat-domains"\)\.textContent=assistLabel\(stats\.domainAssist\)/);
+});
+
+test('arrow navigation selects top-left initially, moves one cell and clamps edges', () => {
+  const helper=sourceBetween('function moveSelection(key)', '\nlet pencilKeyDownAt=null');
+  const context=vm.createContext({});
+  vm.runInContext(`
+    let n=4,grid=Array.from({length:n},()=>Array(n).fill(0)),selected=-1,
+      mpCooldown=null,isInfeasible=false,locked=false,focused=-1;
+    const gameCanPlay=()=>!locked,showingSolution=()=>false,
+      confirmLoad=()=>{},closePicker=()=>{},render=()=>{},setStatus=()=>{};
+    const cells=Array.from({length:16},(_,i)=>({focus:()=>{focused=i}}));
+    const $=id=>id==="statistics"?{hidden:true}:{querySelectorAll:()=>cells};
+    ${helper}
+    globalThis.api={move:moveSelection,select:i=>{selected=i},get:()=>selected,
+      focus:()=>focused,lock:()=>{locked=true}};
+  `,context);
+  const a=context.api;
+  assert.equal(a.move('ArrowRight'),true);
+  assert.equal(a.get(),0);
+  a.move('ArrowUp'); assert.equal(a.get(),0);
+  a.move('ArrowLeft'); assert.equal(a.get(),0);
+  a.move('ArrowRight'); assert.equal(a.get(),1);
+  a.move('ArrowDown'); assert.equal(a.get(),5);
+  a.move('ArrowUp'); assert.equal(a.get(),1);
+  a.move('ArrowLeft'); assert.equal(a.get(),0);
+  a.select(3); a.move('ArrowRight'); assert.equal(a.get(),3);
+  a.select(15); a.move('ArrowDown'); assert.equal(a.get(),15);
+  assert.equal(a.focus(),15);
+  a.lock(); assert.equal(a.move('ArrowLeft'),false); assert.equal(a.get(),15);
+});
+
+test('plus and minus are aliases for existing history keyboard handlers', () => {
+  const helper=sourceBetween('document.addEventListener("keydown",e=>{if(assistSettingsOpen())', '\nupdateAvailability();beginStartup();');
+  const context=vm.createContext({});
+  vm.runInContext(`
+    let undoKeyDownAt=null,now=0,undos=0,redos=0,arrows=0;
+    const handlers={},document={activeElement:{tagName:"BODY"},addEventListener:(k,fn)=>handlers[k]=fn},
+      window={addEventListener:(k,fn)=>handlers[k]=fn},performance={now:()=>now};
+    const $=()=>({hidden:true}),assistSettingsOpen=()=>false,finishPencilKey=()=>{},
+      undoMove=()=>{undos++},redoMove=()=>{redos++},moveSelection=()=>{arrows++;return true};
+    ${helper}
+    globalThis.api={fire:(type,key,options={})=>{
+      let prevented=false;
+      handlers[type]({key,preventDefault:()=>{prevented=true},...options});
+      return prevented;
+    },time:t=>{now=t},counts:()=>[undos,redos,arrows],input:()=>{document.activeElement.tagName="INPUT"}};
+  `,context);
+  const a=context.api;
+  assert.equal(a.fire('keydown','-'),true);
+  assert.deepEqual([...a.counts()],[0,0,0]);
+  a.time(100);a.fire('keyup','-');
+  assert.deepEqual([...a.counts()],[1,0,0]);
+  a.fire('keydown','-');a.time(500);a.fire('keyup','-');
+  assert.equal(a.fire('keydown','+',{shiftKey:true}),true);
+  a.fire('keydown','+',{repeat:true});
+  assert.equal(a.fire('keydown','ArrowRight'),true);
+  a.fire('keydown','+',{ctrlKey:true});
+  assert.deepEqual([...a.counts()],[1,1,1]);
+  a.input();a.fire('keydown','ArrowRight');a.fire('keydown','+');
+  assert.deepEqual([...a.counts()],[1,1,1]);
 });
