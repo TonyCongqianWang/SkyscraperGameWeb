@@ -15,7 +15,7 @@ A browser-playable Skyscrapers game with singleplayer and multiplayer on Cloudfl
 
 Local and imported puzzles are checked by the SkyscraperSolver WASM solver in a background worker. The board reports whether there is no solution, a unique solution, or multiple solutions. Show / hide solution is enabled only for unique puzzles. A failed or timed-out check is reported separately. Local difficulty is not guaranteed.
 
-Use **Edit / create puzzle** beside Import / Export to modify the current puzzle's clues and givens, or clear the grid and choose a size to create a new puzzle. Apply replaces the board; Cancel preserves your progress. Zero or blank means unused.
+Use **Edit / create puzzle** beside Import / Export to enter edit mode on the normal game board. Choose the current puzzle (clues and givens only) or an empty grid of size 4–9 in the confirmation dialog. Confirming discards current solving progress, notes, history and statistics. Select any clue or cell, use the number pad or keyboard to edit, and press 0, Backspace or Delete to clear. Finish editing to validate and play the new puzzle.
 
 ## Curated puzzles
 

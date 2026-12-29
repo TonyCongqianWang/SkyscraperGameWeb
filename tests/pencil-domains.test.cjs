@@ -112,7 +112,7 @@ test('tap T is permanent; hold T is temporary, without using key-repeat events',
   const helper=sourceBetween('let pencilKeyDownAt = null', 'document.addEventListener("keydown"').replace(/\s+/g, '');
   assert.match(helper, /performance\.now\(\)-pencilKeyDownAt>=250/);
   assert.match(helper, /pencilMode=pencilKeyOriginalMode/);
-  assert.match(keyboardSource, /document\.addEventListener\("keyup",e=>\{if\(e\.key\.toLowerCase\(\)==="t"\)finishPencilKey\(\);/);
+  assert.match(keyboardSource, /document\.addEventListener\("keyup",e=>\{if\(editorActive\|\|\$\("puzzle-editor"\)\.open\)return;if\(e\.key\.toLowerCase\(\)==="t"\)finishPencilKey\(\);/);
   assert.match(keyboardSource, /window\.addEventListener\("blur",\(\)=>\{finishPencilKey\(true\);pendingUndo=null;\}\)/);
   assert.doesNotMatch(helper,/event\.repeat|e\.repeat/);
 });
@@ -174,7 +174,7 @@ test('plus and minus are aliases for existing history keyboard handlers', () => 
   const helper=sourceBetween('document.addEventListener("keydown", e => {', '\nupdateAvailability();beginStartup();');
   const context=vm.createContext({});
   vm.runInContext(`
-    let pendingUndo=null,now=0,undos=0,redos=0,arrows=0,locked=false,assistMode="light",n=4;
+    let editorActive=false,pendingUndo=null,now=0,undos=0,redos=0,arrows=0,locked=false,assistMode="light",n=4;
     const undoKeyId=e=>e.code||e.key.toLowerCase();
     const body={tagName:"BODY",closest:()=>null,matches:()=>false};
     const handlers={},document={body,activeElement:body,addEventListener:(k,fn)=>handlers[k]=fn},

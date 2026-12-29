@@ -592,12 +592,11 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await fresh();
   });
 
-  await t.test("visual custom editor and solution check states", async b => {
+  await t.test("main board puzzle editor and solution check states", async b => {
     const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome",args:["--no-sandbox"]});
     b.after(()=>browser.close());
     const page=await browser.newPage();
     await page.route("https://tonycongqianwang.github.io/**",route=>route.abort());
-    // Deterministic worker responses exercise the browser lifecycle without a network dependency.
     await page.route("**/puzzle-solver-worker.js",route=>route.fulfill({
       contentType:"application/javascript",
       body:`self.onmessage=({data})=>{
@@ -610,13 +609,27 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await page.locator("#board .cell").first().waitFor();
     const previous=await page.evaluate(()=>puzzleText());
     await page.locator("#edit-puzzle").click();
-    await page.locator("#editor-clear").click();
+    assert.match(await page.locator("#editor-warning").textContent(),/discards your current solving progress/);
     await page.locator("#editor-cancel").click();
     assert.equal(await page.evaluate(()=>puzzleText()),previous);
     await page.locator("#edit-puzzle").click();
     await page.locator("#editor-size").selectOption("4");
-    await page.locator("#editor-clear").click();
-    await page.getByLabel("Top clue 1",{exact:true}).fill("4");
+    await page.locator("#editor-confirm").click();
+    assert.equal(await page.locator("#puzzle-editor").isVisible(),false);
+    assert.equal(await page.locator("#board .cell").count(),16);
+    assert.equal(await page.locator("#board .clue").count(),16);
+    assert.equal(await page.locator("#undo").isVisible(),false);
+    const top=page.locator('#board [data-kind="clue"][data-index="0"]');
+    const given=page.locator('#board [data-kind="given"][data-index="0"]');
+    await top.click();
+    await page.locator("#pad button").filter({hasText:/^4$/}).click();
+    assert.equal(await top.textContent(),"4");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await given.evaluate(el=>document.activeElement===el),true);
+    await page.keyboard.press("1");
+    assert.equal(await given.textContent(),"1");
+    await page.keyboard.press("Backspace");
+    assert.equal(await given.textContent(),"");
     await page.locator("#editor-apply").click();
     await page.waitForFunction(()=>document.querySelector("#source-note").textContent.includes("Unique solution."));
     assert.equal(await page.locator("#show-solution").isEnabled(),true);
@@ -626,7 +639,11 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await page.evaluate(()=>grid.flat().every(v=>v===0)),true);
     for(const [clue,message] of [["3","No solution."],["0","Multiple solutions"]]){
       await page.locator("#edit-puzzle").click();
-      await page.getByLabel("Top clue 1",{exact:true}).fill(clue);
+      await page.locator("#editor-size").selectOption("current");
+      await page.locator("#editor-confirm").click();
+      assert.equal(await top.textContent(),clue==="3"?"4":"3");
+      await top.click();
+      await page.keyboard.press(clue);
       await page.locator("#editor-apply").click();
       await page.waitForFunction(message=>document.querySelector("#source-note").textContent.includes(message),message);
       assert.equal(await page.locator("#show-solution").isEnabled(),false);
