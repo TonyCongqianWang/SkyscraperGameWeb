@@ -73,6 +73,7 @@ for(const mode of ["Off","Light","Full"])test("countdown, Assist lock and pen in
  const cell=p.locator(".cell").first();
  for(const digit of [3,2,1]){
   assert.equal(await p.innerText("#countdown"),String(digit));
+  assert.ok(await p.isHidden("#board"));
   assert.ok(await cell.isDisabled());
   await p.keyboard.press("ArrowRight");
   await p.keyboard.press("1");
@@ -80,6 +81,7 @@ for(const mode of ["Off","Light","Full"])test("countdown, Assist lock and pen in
   await p.clock.fastForward(1000);
  }
  assert.ok(await cell.isEnabled());
+ assert.ok(await p.isVisible("#board"));
  assert.equal(await p.innerText("#bank-time"),"60.0s");
  assert.equal(await p.innerText("#move-time"),"5.0s");
  assert.equal(await p.innerText("#domains"),"Assist: "+mode);
@@ -259,4 +261,35 @@ test("older API deployments still allow regular play but cannot start Survival",
  await p.locator(".cell").first().click();
  await p.keyboard.press("1");
  assert.equal(await p.evaluate(()=>grid[0][0]),1);
+});
+
+test("both mode panels stay visible and the last played mode leads across reloads",async t=>{
+ const p=await game(t);
+ const first=()=>p.locator(".mode-section").first().getAttribute("id");
+ assert.equal(await first(),"training-controls");
+ await p.evaluate(()=>window.delayLoad=true);
+ await start(p,"Light");
+ assert.equal(await first(),"survival-controls");
+ assert.ok(await p.isHidden("#board"));
+ for(const selector of ["#size","#new","#puzzle","#load","#edit-puzzle","#stats-toggle"]){
+  assert.ok(await p.isVisible(selector),selector);
+  assert.ok(await p.isDisabled(selector),selector);
+ }
+ await p.evaluate(()=>releaseLoad());
+ assert.equal(await p.innerText("#countdown"),"3");
+ assert.ok(await p.isHidden("#board"));
+ await p.clock.fastForward(3000);
+ assert.ok(await p.isVisible("#board"));
+ await end(p);
+ await p.click("#survival-exit");
+ assert.ok(await p.isEnabled("#new"));
+ assert.ok(await p.isVisible("#survival-open"));
+ await p.reload();
+ await p.locator("#puzzle-id").waitFor();
+ assert.equal(await first(),"survival-controls");
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("1");
+ assert.equal(await first(),"training-controls");
+ await p.reload();
+ assert.equal(await first(),"training-controls");
 });

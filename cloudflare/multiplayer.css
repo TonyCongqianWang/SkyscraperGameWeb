@@ -7,7 +7,7 @@
   font-size:14px;
 }
 .mp-nav strong { font-size:17px }
-.mp-nav a { text-underline-offset:3px }
+.mp-nav a { text-underline-offset:3px; text-align:right }
 
 .layout { align-items:start }
 .mp-sidebar {

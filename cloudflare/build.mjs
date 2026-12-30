@@ -29,7 +29,7 @@ const patch = (marker, replacement) => {
   multiplayer = replaceOnce(multiplayer, marker, replacement);
 };
 const body = '<body><div class="wrap">';
-patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Singleplayer</a></nav>');
+patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Play offline singleplayer</a></nav>');
 patch("</style>", () => css + "\n</style>");
 patch('</dl></section><section id="help-popup"', '</dl><button id="mp-next-puzzle" class="primary" type="button" hidden>Next puzzle</button><p id="mp-finish-place" hidden></p></section><section id="help-popup"');
 // Group the first three controls and keep a fixed-size history slot for review/navigation.

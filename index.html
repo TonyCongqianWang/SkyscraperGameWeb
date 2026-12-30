@@ -364,9 +364,23 @@ body.editing-puzzle .controls{opacity:.65}
 .survival-dialog select{font-size:16px;min-height:42px;margin:4px 0 8px}
 .survival-dialog .actions{display:flex;flex-wrap:nowrap;margin:14px 0 0}
 .survival-dialog .actions button{flex:1;min-height:44px;margin:0}
-.puzzle-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-.puzzle-heading h2{font-size:20px;letter-spacing:0}
-#survival-open{margin:0;width:auto}
+.controls .mode-section{display:flex;flex-direction:column;gap:inherit;min-width:0;margin:0;padding:0;border:0}
+.controls .mode-title{font-size:21px;letter-spacing:0;font-weight:750}
+.controls .mode-title::before{content:"";display:inline-block;width:4px;height:.85em;margin-right:8px;border-radius:4px;background:var(--theme-gold-accent)}
+.controls .mode-section+.mode-section{margin-top:7px;padding-top:12px;border-top:1px solid var(--theme-border)}
+#training-controls:disabled{opacity:.76}
+#training-controls:disabled .primary{opacity:1}
+#training-controls:disabled :disabled{cursor:not-allowed}
+#training-controls h3{font-size:16px}
+#survival-open{margin:2px 0 0;min-height:40px}
+#survival-message{font-size:14px;font-weight:600}
+#survival-message:empty,#survival-controls [hidden]{display:none}
+#board.concealed{visibility:hidden}
+@media(min-width:901px){
+ #training-controls input[type=range]{padding-block:3px}
+ #training-controls textarea{height:60px}
+ #training-controls #local-controls{gap:5px;padding-top:6px}
+}
 #survival-end{width:auto;margin:0;padding:5px 12px;background:var(--theme-panel)}
 #survival-end[hidden]{display:none}
 #countdown:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;z-index:11;background:var(--theme-panel);border-radius:14px;border:2px solid var(--theme-gold-border);font-size:clamp(90px,24vmin,180px);font-weight:800;color:var(--theme-gold-deep)}
@@ -376,10 +390,7 @@ body.surviving .actions:has(#domains:is(:hover,:focus)) ~ #assist-lock{display:b
 .size-range label{flex:1}
 #survival-bar:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px 16px;padding:8px;background:var(--theme-sand);border-radius:9px;font-size:14px;font-variant-numeric:tabular-nums}
 #survival-bar.urgent{background:#ffe2df;color:#842515}
-body.surviving aside.controls>:not(#survival-controls),body.surviving #source-note,
-body.surviving .history-actions,body.surviving #show-solution,body.surviving #stats-toggle,
-body.surviving .game-meta{display:none!important}
-#survival-controls button{margin-top:10px}
+body.surviving #source-note,body.surviving .game-meta{display:none}
 </style>
 </head>
 <body><div class="wrap">
@@ -451,7 +462,28 @@ body.surviving .game-meta{display:none!important}
 <div class="actions" id="editor-actions" hidden><label for="draft-size">Grid size</label><select id="draft-size" style="width:auto"></select><button id="editor-cancel-draft" type="button">Cancel</button><button id="editor-clear" type="button">Clear all</button><button id="editor-apply" type="button" class="primary">Finish editing / Play</button></div>
 <p id="assist-lock" role="tooltip">Assist settings cannot be changed during Survival.</p>
 <p id="status" role="status" aria-live="polite"></p>
-<div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><div class="puzzle-heading"><h2>New puzzle</h2><button id="survival-open" class="primary" aria-haspopup="dialog" aria-controls="survival-setup" disabled>Survival</button></div>
+<div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls">
+<fieldset class="mode-section" id="training-controls" aria-labelledby="training-title">
+<h2 class="mode-title" id="training-title">Training mode</h2>
+<label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
+<label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="49" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
+<p id="availability" class="sub" role="status">Loading curated puzzle availability…</p>
+<button id="new" class="primary">New curated puzzle</button><button id="local-options" type="button" class="primary">Local puzzle options</button><div id="local-controls" hidden><label for="clue">Visibility clues <output id="clueOut">85%</output></label><input id="clue" type="range" min="30" max="100" step="5" value="85"><label for="filled">Given cells <output id="filledOut">30%</output></label><input id="filled" type="range" min="0" max="75" step="5" value="30"><button id="local-new" class="primary">Generate local puzzle</button><button id="retry" type="button">Retry curated puzzle</button></div>
+
+<h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div><button id="edit-puzzle" class="primary" type="button">Edit / create puzzle</button>
+</fieldset>
+<section class="mode-section" id="survival-controls" aria-labelledby="survival-title">
+<h2 class="mode-title" id="survival-title">Survival</h2>
+<p id="survival-message" role="status"></p>
+<p class="sub" id="survival-intro">3 lives · 5s per move · 60s reserve</p>
+<p class="sub">Solve as many as you can. Partial progress breaks ties.</p>
+<button id="survival-open" class="primary" aria-haspopup="dialog" aria-controls="survival-setup" disabled>Set up Survival</button>
+<button class="primary" id="survival-retry" hidden>Retry puzzle load</button>
+<button class="primary" id="survival-again" hidden>Play again</button>
+<button class="primary" id="survival-exit" hidden>Return to Training mode</button>
+</section>
+</aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
+<div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
 <dialog id="survival-setup" class="survival-dialog" aria-labelledby="setup-title">
 <h2 id="setup-title">Survival</h2>
 <p>Three lives. Each correct height gives you 5 seconds before your 60-second bank drains. A wrong entry or timeout costs a life, refills the bank and changes the board.</p>
@@ -459,24 +491,8 @@ body.surviving .game-meta{display:none!important}
 <div class="size-range"><label>Min size<select id="min-size"></select></label><label>Max size<select id="max-size"></select></label></div>
 <p><strong id="setup-assist"></strong> · Locked for this run</p>
 <p id="survival-available" class="sub" role="status"></p>
-<div class="actions"><button id="setup-cancel">Cancel</button><button class="primary" id="survival-start" disabled>Start survival</button></div>
+<div class="actions"><button id="setup-cancel">Cancel</button><button class="primary" id="survival-start" disabled>Start Survival</button></div>
 </dialog>
-<section id="survival-controls" hidden>
-<h2 id="survival-title">Survival</h2>
-<p id="survival-message" role="status"></p>
-<p class="sub">Completed puzzles rank first. Correct entries on unfinished boards count toward the tiebreak. Pencil notes don’t reset the clock.</p>
-<button class="primary" id="survival-retry" hidden>Retry puzzle load</button>
-<button class="primary" id="survival-again" hidden>Play again</button>
-<button class="primary" id="survival-exit" hidden>Return to puzzle</button>
-</section>
-<label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
-<label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="49" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
-<p id="availability" class="sub" role="status">Loading curated puzzle availability…</p>
-<button id="new" class="primary">New curated puzzle</button><button id="local-options" type="button" class="primary">Local puzzle options</button><div id="local-controls" hidden><label for="clue">Visibility clues <output id="clueOut">85%</output></label><input id="clue" type="range" min="30" max="100" step="5" value="85"><label for="filled">Given cells <output id="filledOut">30%</output></label><input id="filled" type="range" min="0" max="75" step="5" value="30"><button id="local-new" class="primary">Generate local puzzle</button><button id="retry" type="button">Retry curated puzzle</button></div>
-
-<h3>Puzzle Import / Export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div><button id="edit-puzzle" class="primary" type="button">Edit / create puzzle</button>
-</aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
-<div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
 <dialog id="end-dialog" class="survival-dialog" aria-labelledby="end-title">
 <h2 id="end-title">End this run?</h2>
 <p>The clock keeps running. Ending now counts your progress on this board toward the tiebreaker.</p>
@@ -628,7 +644,7 @@ function renderPuzzleSource(){
  if(editorActive)return;
  const labels={local:"Locally generated",imported:"Imported",custom:"Custom",curated:"Curated"};
  const messages={"not-checked":"Not checked.",checking:"Checking solutions…",unique:"Unique solution.",multiple:"Multiple solutions (reveal unavailable).",none:"No solution.",timeout:"Solution check timed out.",unavailable:"Solution check unavailable."};
- if(puzzleSource!=="none")$("source-note").textContent=labels[puzzleSource]+" "+n+"×"+n+" puzzle · "+messages[validationState];
+ if(puzzleSource!=="none")$("source-note").textContent="Training mode · "+labels[puzzleSource]+" "+n+"×"+n+" puzzle · "+messages[validationState];
 }
 function setValidation(state,result=[]){
  validationState=state;solutionKnown=state==="unique";solution=result;
@@ -861,16 +877,18 @@ function endSurvival(run,result){
  cancelSurvival(run);
  $("survival-end").hidden=$("survival-retry").hidden=true;
  $("survival-again").hidden=$("survival-exit").hidden=false;
- $("survival-title").textContent="Game over";
+ $("survival-title").textContent="Survival · Game over";
+ $("board").classList.remove("concealed");
  $("survival-message").textContent=result+". Final score — "+run.solved+" solved · "+run.tiebreak.toFixed(4)+" partial.";
  setStatus("Game over · "+$("survival-message").textContent);
  showSurvivalScore(run);
  render(false);
 }
 function beginSurvivalBoard(run,empty,reason){
- $("countdown").hidden=true;
  run.begin(empty,performance.now());
  render(false);
+ $("board").classList.remove("concealed");
+ $("countdown").hidden=true;
  showSurvivalScore(run);
  $("survival-message").textContent=reason+". "+n+" × "+n+" · "+$("survival-level").selectedOptions[0].text;
  setStatus(reason+". Select an empty square.");
@@ -957,6 +975,8 @@ function startSurvival(){
  run.sampler=new SurvivalSampler(run,survivalBank.sizes);
  if(!run.sampler.total)return;
  run.controller=new AbortController();
+ // Conceal the grid before closing the dialog or requesting the new board.
+ $("board").classList.add("concealed");
  $("survival-setup").close();
  run.saved=survival?.saved??capturePuzzle();
  if(survival)cancelSurvival(survival);
@@ -967,11 +987,14 @@ function startSurvival(){
  closePicker();
  toggleHelp(false);
  survival=run;
+ prioritizeMode("survival");
+ $("training-controls").disabled=true;
+ $("survival-open").hidden=$("survival-intro").hidden=true;
  document.body.classList.add("surviving");
  $("domains").title=$("assist-lock").textContent;
  $("domains").setAttribute("aria-describedby","assist-lock");
  $("domains").removeAttribute("aria-haspopup");
- $("survival-bar").hidden=$("survival-controls").hidden=$("survival-end").hidden=false;
+ $("survival-bar").hidden=$("survival-end").hidden=false;
  $("survival-again").hidden=$("survival-exit").hidden=true;
  $("survival-title").textContent="Survival";
  showStatistics(false);
@@ -979,7 +1002,26 @@ function startSurvival(){
  document.querySelector(".game-panel").scrollIntoView({block:"start"});
  loadSurvivalBoard(run,"Run started");
 }
+const modePreference="skyscrapers.lastMode";
+function prioritizeMode(mode){
+ const section=$(mode+"-controls"),sidebar=section.parentElement;
+ if(sidebar.firstElementChild===section)return;
+ sidebar.prepend(section);
+ try{localStorage.setItem(modePreference,mode);}catch{/* Storage is optional. */}
+}
 function setupSurvival(){
+ try{
+  if(localStorage.getItem(modePreference)==="survival")prioritizeMode("survival");
+ }catch{/* Default to Training when storage is unavailable. */}
+ // A restored board or a shared URL alone is not a new play session.
+ for(const id of ["board","pad","picker-pad","training-controls"]){
+  $(id).addEventListener("click",event=>{
+   if(!survival&&event.target.closest("button"))prioritizeMode("training");
+  });
+ }
+ $("board").addEventListener("keydown",event=>{
+  if(!survival&&/^[1-9]$/.test(event.key))prioritizeMode("training");
+ });
  if(bankVersion==="v3")$("difficulty").value="10";
  for(const [key,label] of V3_LEVELS)$("survival-level").add(new Option(label,key));
  for(let size=4;size<=9;size++){
@@ -1010,7 +1052,12 @@ function setupSurvival(){
   for(const name of ["title","aria-describedby"])$("domains").removeAttribute(name);
   $("domains").setAttribute("aria-haspopup","dialog");
   document.body.classList.remove("surviving");
-  $("survival-bar").hidden=$("survival-controls").hidden=true;
+  $("survival-bar").hidden=$("survival-again").hidden=$("survival-exit").hidden=true;
+  $("survival-title").textContent="Survival";
+  $("survival-message").textContent="";
+  $("survival-open").hidden=$("survival-intro").hidden=false;
+  $("training-controls").disabled=false;
+  $("board").classList.remove("concealed");
   $("retry").disabled=false;
   restorePuzzle(run.saved);
  };
@@ -1024,11 +1071,13 @@ function updateAvailability(){
  slider.disabled=!metadata;
  const key=selectedDifficulty(),count=counts?.[key]??0;
  $("difficultyOut").textContent=bankLevels[Number(slider.value)][1];
- $("difficultyCount").textContent=!metadata?"Availability not loaded":count?count+" puzzles available":"Unavailable for this size and difficulty";
+ $("difficultyCount").hidden=!metadata;
+ $("difficultyCount").textContent=count?count+" puzzles available":"Unavailable for this size and difficulty";
  $("new").disabled=!metadata||count===0;
  $("new").hidden=!metadata;
  $("retry").hidden=!!metadata&&!pendingPuzzleId;
- $("availability").textContent=!metadata?"Curated availability unavailable; local puzzles remain playable.":"Curated bank ready — select an available combination to load a puzzle.";
+ $("availability").hidden=!!metadata;
+ $("availability").textContent=metadata?"":"Curated bank unavailable.";
 }
 async function getApi(){if(!curatedApi)curatedApi=import(API_URL).catch(error=>{curatedApi=null;throw error});return curatedApi;}
 async function refreshMetadata(){
@@ -1051,8 +1100,6 @@ async function checkAvailability(timeout=1000){
  try{
   const info=await withTimeout(refreshMetadata(),timeout);
   metadata=info;updateAvailability();
-  $("availability").textContent="Curated puzzles are ready to load.";
-
  }catch(error){
   if(!metadata){updateAvailability();$("availability").textContent="Curated availability could not be reached. You can keep playing locally or retry.";}
 
@@ -1523,7 +1570,7 @@ function render(preserveFocus = true) {
  $("pencil").disabled=locked||pencilLocked();
  const settingsOpen=assistSettingsOpen();
  $("domains").disabled=!survival&&!settingsOpen&&locked;
- $("stats-toggle").disabled=settingsOpen;
+ $("stats-toggle").disabled=settingsOpen||!!survival;
  $("help-toggle").disabled=settingsOpen;
  if(settingsOpen)renderAssistOptions();
  // Restore only focus lost to rebuilding the board or number pad. A new
