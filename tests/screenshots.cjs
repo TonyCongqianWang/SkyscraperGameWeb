@@ -101,10 +101,10 @@ fs.mkdirSync(output, { recursive: true });
       await page.screenshot({path: path.join(output, name + '-assist.png'), fullPage:true});
       if (name === 'desktop-1440x900') {
         await page.evaluate(() => {
-          $('difficulty').value='2';
-          metadata={sizes:{5:{medium:1}}};
+          $('difficulty').value='10';
+          metadata={sizes:{5:{medium_1:1}}};
           curatedApi=Promise.resolve({getRandomPuzzle:async()=>({
-            size:5,difficulty:'medium',puzzle_id:'v2:5:medium:assist-check',
+            size:5,difficulty:'medium_1',puzzle_id:'v3:5:medium_1:assist-check',
             clues:Array(20).fill(0),givens:Array(25).fill(0),
             canonical_solution:[1,2,3,4,5,2,3,4,5,1,3,4,5,1,2,4,5,1,2,3,5,1,2,3,4]
           })});
