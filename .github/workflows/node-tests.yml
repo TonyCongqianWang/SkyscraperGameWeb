@@ -20,7 +20,7 @@ jobs:
       - name: Set up Node.js LTS
         uses: actions/setup-node@v7
         with:
-          node-version: '26'
+          node-version-file: .node-version
           package-manager-cache: false
       - name: Run regression tests
         run: node --test tests/*.test.cjs
@@ -28,3 +28,29 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run Workers and desktop/mobile browser integration tests
         run: npm run test:multiplayer
+
+  real-wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/cache@v4
+        with:
+          path: .cache/skyscraper-solver.json
+          key: skyscraper-solver-integration-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            skyscraper-solver-
+      - run: npm ci --no-audit --no-fund
+      - name: Stage actual upstream assets for GitHub Pages
+        run: mkdir -p public-singleplayer && cp index.html public-singleplayer/ && node stage-solver.mjs public-singleplayer
+      - name: Test real cached solver recovery
+        run: node tests/real-cache-recovery.mjs
+      - name: Build Cloudflare deployment assets
+        run: node cloudflare/build.mjs
+      - name: Test actual WASM worker in desktop and mobile browsers with upstream blocked
+        run: node --test tests/real-wasm.integration.cjs

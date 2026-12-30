@@ -1,4 +1,6 @@
 import {readFile, mkdir, writeFile, rm} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
+import {stageSolver} from "../stage-solver.mjs";
 
 const dir = new URL("./", import.meta.url);
 const dist = new URL("dist/", dir);
@@ -73,3 +75,13 @@ await Promise.all([
   writeFile(new URL("index.html", dist), landing),
   writeFile(new URL("multiplayer.html", dist), multiplayer)
 ]);
+
+if(process.argv.includes("--test-solver-fixture")){
+ // Explicitly opt-in only for regression tests; never write fixture bytes to
+ // the persistent deployment cache.
+ const {fetcher}=await import("../tests/fixtures/solver-assets.cjs").then(m=>m.default);
+ const {mkdtemp}=await import("node:fs/promises"),{tmpdir}=await import("node:os"),{join}=await import("node:path");
+ const cache=await mkdtemp(join(tmpdir(),"skyscraper-build-test-"));
+ try{await stageSolver(fileURLToPath(dist),{fetcher,cacheFile:join(cache,"pair.json"),fallbacks:[]});}
+ finally{await rm(cache,{recursive:true,force:true});}
+}else await stageSolver(fileURLToPath(dist));

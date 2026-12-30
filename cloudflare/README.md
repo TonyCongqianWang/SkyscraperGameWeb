@@ -1,8 +1,8 @@
 # Cloudflare Workers multiplayer
 
-GitHub Pages publishes only the original `index.html` and runs the static
+GitHub Pages publishes the original `index.html` and solver assets and runs the static
 singleplayer game. The existing `skyscrapergameweb` Worker serves both modes.
-`node cloudflare/build.mjs` generates exactly two HTML assets in
+`node cloudflare/build.mjs` generates two HTML assets, the solver worker and cached solver assets in
 `cloudflare/dist/` from the original game. The build checks that each
 integration point still matches. Update those points if the original changes.
 
@@ -34,7 +34,7 @@ Production deploys through the `main` branch.
 
 ## D1 setup and puzzle updates
 
-Use Node.js 24 or later and run `npm ci` from the repository root. Authenticate
+Use Node.js 26 or later and run `npm ci` from the repository root. Authenticate
 with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
 Use `npx wrangler d1 list` to find the databases. On a new account, create

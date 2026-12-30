@@ -48,7 +48,7 @@ test("room snapshots conceal solution and countdown puzzle; rank by server finis
 });
 test("Cloudflare build leaves original intact and generates syntactically valid scripts",()=>{
  const original=fs.readFileSync(path.join(root,"index.html"),"utf8");
- execFileSync(process.execPath,["cloudflare/build.mjs"],{cwd:root});
+ execFileSync(process.execPath,["cloudflare/build.mjs","--test-solver-fixture"],{cwd:root});
  assert.equal(fs.readFileSync(path.join(root,"index.html"),"utf8"),original);
  const html=fs.readFileSync(path.join(root,"cloudflare/dist/multiplayer.html"),"utf8");
  assert.ok(html.includes('id="mp-ranking"'));
@@ -67,7 +67,13 @@ test("Cloudflare build leaves original intact and generates syntactically valid 
  assert.ok(landing.includes('id="stat-domains"'));
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(m[1]));
  assert.ok(fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8").includes("Play multiplayer"));
- assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["index.html","multiplayer.html"]);
+ assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["index.html","multiplayer.html","puzzle-solver-worker.js","solver"]);
+ assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist/solver")).sort(),["solver.js","solver.wasm"]);
+ const {loader,wasm}=require("./fixtures/solver-assets.cjs");
+ assert.deepEqual(fs.readFileSync(path.join(root,"cloudflare/dist/solver/solver.js")),loader);
+ assert.deepEqual(fs.readFileSync(path.join(root,"cloudflare/dist/solver/solver.wasm")),wasm);
+ assert.doesNotThrow(()=>new Function(fs.readFileSync(path.join(root,"cloudflare/dist/puzzle-solver-worker.js"),"utf8")));
+ for(const m of landing.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(m[1]));
 });
 
 test("hint limits, private receipts, and independent player budgets",async()=>{
