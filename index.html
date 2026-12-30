@@ -356,11 +356,26 @@ body.editing-puzzle .board button{cursor:pointer}
 body.editing-puzzle .board .clue{border-style:dashed;color:var(--theme-text)}
 body.editing-puzzle .board .clue.active{outline:3px solid var(--theme-gold-deep);outline-offset:-3px;background:var(--theme-sand-strong)!important}
 body.editing-puzzle .controls{opacity:.65}
+#survival-setup{border-block:1px solid var(--theme-border);padding:9px 0}
+#survival-setup summary{font-weight:750;cursor:pointer}
+#survival-setup[open] summary{margin-bottom:8px}
+#survival-setup select{padding:6px;margin:3px 0 8px}
+.size-range{display:flex;gap:8px}
+.size-range label{flex:1}
+#survival-bar:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;gap:5px 16px;padding:8px;background:var(--theme-sand);border-radius:9px;font-size:14px;font-variant-numeric:tabular-nums}
+#survival-bar.urgent{background:#ffe2df;color:#842515}
+body.surviving aside.controls>:not(#survival-controls),body.surviving #source-note,
+body.surviving .history-actions,body.surviving #show-solution,body.surviving #stats-toggle,
+body.surviving #domains,body.surviving .game-meta{display:none!important}
+#survival-controls button{margin-top:10px}
 </style>
 </head>
 <body><div class="wrap">
 <div class="layout"><main class="panel game-panel">
-<div class="panel-head"><h2 id="heading">Skyscrapers</h2><p id="source-note" class="sub" role="status">Loading curated puzzle…</p></div><div class="board-stage"><div id="board" class="board" aria-label="Skyscrapers puzzle"></div>
+<div class="panel-head"><h2 id="heading">Skyscrapers</h2><p id="source-note" class="sub" role="status">Loading curated puzzle…</p></div><div id="survival-bar" hidden>
+<span>Lives <b id="lives"></b></span><span>Move <b id="move-time"></b></span><span>Bank <b id="bank-time"></b></span>
+<span>Solved <b id="solved-count"></b></span><span>Tiebreak <b id="partial-score"></b></span>
+</div><div class="board-stage"><div id="board" class="board" aria-label="Skyscrapers puzzle"></div>
 <section id="assist-dialog" class="assist-settings" role="dialog" aria-labelledby="assist-title" hidden>
   <div class="statistics-head"><h3 id="assist-title" tabindex="-1">Assist Settings</h3><button id="assist-close" type="button" aria-label="Close Assist Settings">×</button></div>
   <div class="assist-settings-controls">
@@ -422,8 +437,23 @@ body.editing-puzzle .controls{opacity:.65}
 <div class="pad" id="pad"></div><div class="actions"><div class="history-actions"><button id="undo" disabled>Undo (<strong>u</strong>)</button><button id="redo" disabled>Redo (<strong>r</strong>)</button></div><button id="pencil" aria-pressed="false">Use Pencil (<strong>t</strong>)</button><button id="show-solution">Show solution</button><button id="stats-toggle" aria-controls="statistics" aria-expanded="false">Statistics</button><button id="domains" aria-haspopup="dialog" aria-controls="assist-dialog" aria-expanded="false" disabled>Assist: Light</button></div>
 <div class="actions" id="editor-actions" hidden><label for="draft-size">Grid size</label><select id="draft-size" style="width:auto"></select><button id="editor-cancel-draft" type="button">Cancel</button><button id="editor-clear" type="button">Clear all</button><button id="editor-apply" type="button" class="primary">Finish editing / Play</button></div>
 <p id="status" role="status" aria-live="polite"></p>
-<div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
-<label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="7" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
+<div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls"><details id="survival-setup">
+<summary>Survival</summary>
+<label for="survival-level">Difficulty</label><select id="survival-level"></select>
+<div class="size-range"><label>Min size<select id="min-size"></select></label><label>Max size<select id="max-size"></select></label></div>
+<p class="sub">3 lives. Each correct height starts a new 5-second countdown. Extra time uses your 60-second bank. A mistake or timeout costs a life, refills the bank and changes the puzzle.</p>
+<button class="primary" id="survival-start" disabled>Start survival</button>
+</details>
+<section id="survival-controls" hidden>
+<h2 id="survival-title">Survival</h2>
+<p id="survival-message" role="status"></p>
+<p class="sub">Completed puzzles rank first. Correct entries on unfinished boards count toward the tiebreak. Pencil notes don’t reset the clock.</p>
+<button class="primary" id="survival-retry" hidden>Retry puzzle load</button>
+<button class="primary" id="survival-again" hidden>Play again</button>
+<button class="primary" id="survival-exit">Return to puzzle</button>
+</section>
+<h2>New puzzle</h2><label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
+<label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="49" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
 <p id="availability" class="sub" role="status">Loading curated puzzle availability…</p>
 <button id="new" class="primary">New curated puzzle</button><button id="local-options" type="button" class="primary">Local puzzle options</button><div id="local-controls" hidden><label for="clue">Visibility clues <output id="clueOut">85%</output></label><input id="clue" type="range" min="30" max="100" step="5" value="85"><label for="filled">Given cells <output id="filledOut">30%</output></label><input id="filled" type="range" min="0" max="75" step="5" value="30"><button id="local-new" class="primary">Generate local puzzle</button><button id="retry" type="button">Retry curated puzzle</button></div>
 
@@ -443,9 +473,10 @@ let n=5,grid=[],initial=[],solution=[],clues=[],selected=-1,history=[],redoHisto
 let editorActive=false,editorSelection=null,editorSize=0,editorDrafts=new Map();
 let assistMode="light",deadEndDetection=true,mpCooldown=null,mpCooldownTimer,wrongAssignments=new Map();
 const MP_COOLDOWN_MS=1000;
+let survival=null;
 function assistSettingsOpen(){return !$("assist-dialog").hidden;}
-function gameCanPlay(){return !assistSettingsOpen();}
-function canShowSolution(){return solutionKnown;}
+function gameCanPlay(){return !assistSettingsOpen()&&(!survival||survival.playing);}
+function canShowSolution(){return solutionKnown&&!survival;}
 // Solution viewing is independent of assignment undo/redo history.
 let solutionView=null;
 function showingSolution(){return solutionView!==null;}
@@ -502,7 +533,10 @@ function armLoadUndo(snapshot){
 function undoLoad(){
  if(!loadBackup)return;
  if(performance.now()>=loadDeadline){confirmLoad();return;}
- const state=loadBackup;confirmLoad();
+ restorePuzzle(loadBackup);
+}
+function restorePuzzle(state){
+ confirmLoad();
  ++requestId; // An older async fetch must not overwrite the restored board.
  cancelPuzzleCheck();
  n=state.n;grid=state.grid;initial=state.initial;solution=state.solution;clues=state.clues;
@@ -543,10 +577,13 @@ const V2_LEVELS=[
  ...LEVELS.slice(0,6),
  ...Array.from({length:5},(_,i)=>[`extreme_${i+1}plus`,"Extreme"+"+".repeat(i+1)])
 ];
+const V3_LEVELS=["Easy","Medium","Hard","Extreme"].flatMap(label=>
+ Array.from({length:label==="Extreme"?20:10},(_,i)=>[label.toLowerCase()+"_"+(i+1),label+" "+(i+1)]));
 const bankQuery=new URL(window.location.href).searchParams;
-const sharedBank=/^(v[12]):/.exec(bankQuery.get("puzzle")??"")?.[1];
-const bankVersion=sharedBank??(bankQuery.get("bank")==="v1"?"v1":"v2");
-const bankLevels=bankVersion==="v2"?V2_LEVELS:LEVELS;
+const sharedBank=/^(v[123]):/.exec(bankQuery.get("puzzle")??"")?.[1];
+const requestedBank=bankQuery.get("bank");
+const bankVersion=sharedBank??(["v1","v2"].includes(requestedBank)?requestedBank:"v3");
+const bankLevels=bankVersion==="v3"?V3_LEVELS:bankVersion==="v2"?V2_LEVELS:LEVELS;
 let curatedApi=null,metadata=null,requestId=0,solutionKnown=false,pendingPuzzleId=null;
 function setPuzzleIdentity(id,{preserveUrl=false}={}){
  $("puzzle-id").hidden=!id;
@@ -633,7 +670,7 @@ function checkPuzzleSolution(source){
  try{worker.postMessage({clues:clues.join(" "),grid:flatten(initial),limit:2});}catch(error){finish("unavailable");}
 }
 function showLocalControls(show){$("local-options").hidden=show;$("local-controls").hidden=!show;$("new").hidden=!metadata&&show;$("retry").hidden=!!metadata&&!pendingPuzzleId;}
-function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState()||contradictoryGivens(initial,clues);diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render(false);if(!editorActive&&isSolved())freezeStatistics();}
+function resetBoard(){grid=initial.map(row=>row.slice());manualCandidates=new Map();updateSurvivalSetup();solutionView=null;clearCooldown();wrongAssignments=new Map();redoHistory=[];history=[];moves=[];lastMove=-1;selected=-1;checked=new Set();invalidCandidates=new Map();isInfeasible=evaluateState()||contradictoryGivens(initial,clues);diagnostics=isInfeasible?diagnostics:{empty:[],clues:[],missing:[]};closePicker();resetStatistics();render(false);if(!editorActive&&isSolved())freezeStatistics();}
 function startLocal(preserveUrl=false){
  n=Number($("size").value);const generated=latin(n),p=Number($("clue").value)/100,f=Number($("filled").value)/100;
  clues=computeClues(generated).map(v=>Math.random()<p?v:0);initial=generated.map(row=>row.map(v=>Math.random()<f?v:0));
@@ -647,10 +684,203 @@ function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues
  $("size").value=String(size);
  const levelIndex=bankLevels.findIndex(([key])=>key===puzzle.difficulty);
  if(levelIndex>=0)$("difficulty").value=String(levelIndex);
- clues=puzzle.clues.slice();solution=Array.from({length:n},(_,r)=>puzzle.canonical_solution.slice(r*n,(r+1)*n));solutionKnown=true;initial=Array.from({length:n},(_,r)=>puzzle.givens.slice(r*n,(r+1)*n));puzzleSource="curated";validationState="unique";resetBoard();setPuzzleIdentity(puzzle.puzzle_id||null);renderPuzzleSource();
+ clues=puzzle.clues.slice();solution=Array.from({length:n},(_,r)=>puzzle.canonical_solution.slice(r*n,(r+1)*n));solutionKnown=true;initial=Array.from({length:n},(_,r)=>puzzle.givens.slice(r*n,(r+1)*n));puzzleSource="curated";validationState="unique";resetBoard();if(!survival)setPuzzleIdentity(puzzle.puzzle_id||null);renderPuzzleSource();
 }
+const MOVE_MS=5000, BANK_MS=60000;
+class SurvivalRun {
+ constructor(difficulty,min,max){
+  this.difficulty=difficulty;
+  this.min=min;
+  this.max=max;
+  this.lives=3;
+  this.solved=0;
+  this.partial=0;
+  this.bank=BANK_MS;
+  this.correct=0;
+  this.empty=0;
+  this.playing=false;
+ }
+ matchingSizes(sizes){
+  return Object.keys(sizes).map(Number).filter(size=>
+   size>=this.min&&size<=this.max&&sizes[size][this.difficulty]>0);
+ }
+ begin(empty,now){
+  this.empty=empty;
+  this.correct=0;
+  this.started=now;
+  this.playing=true;
+ }
+ remaining(now){
+  const elapsed=this.playing?now-this.started:0;
+  return {move:Math.max(0,MOVE_MS-elapsed),bank:Math.max(0,this.bank-Math.max(0,elapsed-MOVE_MS))};
+ }
+ get tiebreak(){return this.partial+(this.empty?this.correct/this.empty:0);}
+ // Check the deadline on input too, even when background tabs throttle timers.
+ advance(now,correct){
+  if(!this.playing)return;
+  const {bank}=this.remaining(now);
+  if(!bank||correct===false){
+   this.partial=this.tiebreak;
+   this.lives--;
+   this.bank=BANK_MS;
+   this.correct=0;
+   this.playing=false;
+   return bank?"Wrong height":"Time expired";
+  }
+  if(correct){
+   this.bank=bank;
+   this.started=now;
+   if(++this.correct===this.empty){
+    this.solved++;
+    this.correct=0;
+    this.playing=false;
+    return "Puzzle solved";
+   }
+  }
+ }
+}
+
+function showSurvivalClock(run,now){
+ const {move,bank}=run.remaining(now);
+ const seconds=ms=>(Math.ceil(ms/100)/10).toFixed(1)+"s";
+ $("move-time").textContent=run.playing?seconds(move):"—";
+ $("bank-time").textContent=run.lives?seconds(bank):"—";
+ $("survival-bar").classList.toggle("urgent",run.playing&&bank<=10000);
+}
+function showSurvivalScore(run){
+ $("lives").textContent=run.lives+" / 3";
+ $("solved-count").textContent=run.solved;
+ $("partial-score").textContent=run.tiebreak.toFixed(4);
+ showSurvivalClock(run,performance.now());
+}
+function enterSurvivalHeight(r,c,value){
+ const run=survival,correct=value===solution[r][c];
+ const livesBefore=run.lives;
+ const result=run.advance(performance.now(),correct);
+ if(correct&&run.lives===livesBefore)applyAssignment(r,c,value);
+ if(result)finishSurvivalBoard(run,result);
+ else{
+  showSurvivalScore(run);
+  setStatus("Correct! Select another square.");
+ }
+}
+function finishSurvivalBoard(run,result){
+ clearInterval(run.timer);
+ closePicker();
+ render();
+ showSurvivalScore(run);
+ if(run.lives){
+  loadSurvivalBoard(run,result);
+ }else{
+  $("survival-title").textContent="Game over";
+  $("survival-again").hidden=false;
+  $("survival-message").textContent=result+". Final score — "+run.solved+" solved · "+run.tiebreak.toFixed(4)+" partial.";
+  setStatus("Game over · "+$("survival-message").textContent);
+ }
+}
+async function loadSurvivalBoard(run,reason){
+ $("survival-retry").hidden=true;
+ $("survival-message").textContent=reason+". Loading puzzle…";
+ setStatus($("survival-message").textContent);
+ try{
+  const api=await withTimeout(getApi(),10000);
+  const info=await withTimeout(api.getMetadata("v3"),10000);
+  if(run!==survival)return;
+  const sizes=run.matchingSizes(info.sizes);
+  const size=sizes[Math.floor(Math.random()*sizes.length)];
+  if(!size){
+   $("survival-message").textContent="No puzzles match. Return to your puzzle and widen the size range.";
+   setStatus($("survival-message").textContent);
+   return;
+  }
+  const options={size,difficulty:run.difficulty,version:"v3"};
+  let puzzle;
+  for(let attempt=0;attempt<5;attempt++){
+   puzzle=await withTimeout(api.getRandomPuzzle(options),10000);
+   if(run!==survival)return;
+   if(puzzle.puzzle_id!==run.previousId||info.sizes[size][run.difficulty]===1)break;
+  }
+  const empty=puzzle.givens.filter(value=>!value).length;
+  if(!empty||puzzle.size!==size||puzzle.difficulty!==run.difficulty)throw Error("Invalid survival puzzle");
+  pencilMode=false;
+  applyCurated(puzzle,size);
+  run.previousId=puzzle.puzzle_id;
+  run.begin(empty,performance.now());
+  render(false);
+  showSurvivalScore(run);
+  $("survival-message").textContent=reason+". "+size+" × "+size+" · "+$("survival-level").selectedOptions[0].text;
+  setStatus(reason+". Select an empty square.");
+  run.timer=setInterval(()=>{
+   const now=performance.now(),result=run.advance(now);
+   if(result)finishSurvivalBoard(run,result);
+   else showSurvivalClock(run,now);
+  },100);
+ }catch(error){
+  if(run!==survival)return;
+  run.playing=false;
+  $("survival-message").textContent="Puzzle unavailable. Your clock is paused.";
+  setStatus($("survival-message").textContent);
+  $("survival-retry").hidden=false;
+ }
+}
+function selectedRun(){
+ return new SurvivalRun($("survival-level").value,Number($("min-size").value),Number($("max-size").value));
+}
+function updateSurvivalSetup(){
+ const available=bankVersion!=="v3"||!metadata||selectedRun().matchingSizes(metadata.sizes).length>0;
+ $("survival-start").disabled=!grid.length||!available;
+ $("survival-start").textContent=available?"Start survival":"No puzzles in this range";
+}
+function startSurvival(){
+ if(assistSettingsOpen())showAssistSettings(false);
+ const saved=survival?.saved??capturePuzzle();
+ if(survival)clearInterval(survival.timer);
+ ++requestId;
+ confirmLoad();
+ cancelPuzzleCheck();
+ closePicker();
+ toggleHelp(false);
+ survival=selectedRun();
+ survival.saved=saved;
+ document.body.classList.add("surviving");
+ $("survival-bar").hidden=$("survival-controls").hidden=false;
+ $("survival-again").hidden=true;
+ $("survival-title").textContent="Survival";
+ showStatistics(false);
+ showSurvivalScore(survival);
+ document.querySelector(".game-panel").scrollIntoView({block:"start"});
+ loadSurvivalBoard(survival,"Run started");
+}
+function setupSurvival(){
+ if(bankVersion==="v3")$("difficulty").value="10";
+ for(const [key,label] of V3_LEVELS)$("survival-level").add(new Option(label,key));
+ for(let size=4;size<=9;size++){
+  for(const id of ["min-size","max-size"])$(id).add(new Option(size+" × "+size,size));
+ }
+ $("max-size").value="9";
+ $("survival-setup").onchange=updateSurvivalSetup;
+ $("min-size").onchange=()=>{
+  if($("min-size").value>$("max-size").value)$("max-size").value=$("min-size").value;
+ };
+ $("max-size").onchange=()=>{
+  if($("max-size").value<$("min-size").value)$("min-size").value=$("max-size").value;
+ };
+ $("survival-start").onclick=$("survival-again").onclick=startSurvival;
+ $("survival-retry").onclick=()=>loadSurvivalBoard(survival,"Resuming");
+ $("survival-exit").onclick=()=>{
+  const run=survival;
+  clearInterval(run.timer);
+  survival=null;
+  document.body.classList.remove("surviving");
+  $("survival-bar").hidden=$("survival-controls").hidden=true;
+  $("retry").disabled=false;
+  restorePuzzle(run.saved);
+ };
+}
+
 function selectedDifficulty(){return bankLevels[Number($("difficulty").value)][0];}
 function updateAvailability(){
+ updateSurvivalSetup();
  const size=String($("size").value),counts=metadata?.sizes?.[size],slider=$("difficulty");
  $("sizeOut").textContent=size+" × "+size;
  slider.max=String(bankLevels.length-1);
@@ -813,10 +1043,11 @@ function togglePencilMark(index,value){
 }
 function cellEditable(r,c){
  return grid[r]?.[c]!==undefined&&!initial[r][c]&&
-  (!grid[r][c]||(assistMode==="off"&&!pencilMode));
+  (!grid[r][c]||(!survival&&assistMode==="off"&&!pencilMode));
 }
 
 function filledMessage(r,c){
+ if(survival)return "Correct heights are locked.";
  if(initial[r][c])return "Given cells cannot be changed.";
  if(assistMode!=="off")return "Already filled. Use Undo to remove your last move.";
  return pencilMode?"Use Pen to replace this height.":"Choose another height to replace it, or the same height to erase it.";
@@ -955,6 +1186,7 @@ function setCell(value){
   render();setStatus(added?"Pencil mark added.":"Pencil mark removed.");return;
  }
  if(!Number.isInteger(value)||value<1||value>n)return;
+ if(survival)return enterSurvivalHeight(r,c,value);
  if(assistMode!=="off"&&!isValid(r,c,value)){
   if(assistMode==="light"){rejectHeight(value);return false;}
   return setStatus("That height is unavailable here.");
@@ -963,6 +1195,7 @@ function setCell(value){
  applyAssignment(r,c,value);
 }
 function removeSelectedCell(){
+ if(survival)return;
  if(!gameCanPlay()||showingSolution()||mpCooldown||!$("statistics").hidden)return;
  if(assistMode!=="off"){
   if(selected>=0&&moves.at(-1)?.index===selected)undoMove();
@@ -983,6 +1216,7 @@ function applyAssignment(r,c,value){
  if(!stats.frozen){if(isInfeasible)stats.deadEnds++;}
  render();
  if(isInfeasible)return undoRequired();
+ if(survival)return;
  if(grid.every(row=>row.every(x=>x>0))){
   const solved=isSolved();setStatus(solved?"✓ Solved! All rows, columns and clues match.":"Grid filled, but rows, columns or edge clues do not match.");
   if(solved)freezeStatistics();
@@ -1079,7 +1313,7 @@ function render(preserveFocus = true) {
  const focusIndex = focusSelector
   ? Array.from(document.querySelectorAll(focusSelector)).indexOf(active)
   : -1;
- b.style.setProperty("--n",n);b.style.setProperty("--count",n+2);b.replaceChildren();$("heading").textContent="Skyscrapers";
+ b.style.setProperty("--n",n);b.style.setProperty("--count",n+2);b.replaceChildren();$("heading").textContent=survival?"Survival · "+$("survival-level").selectedOptions[0].text:"Skyscrapers";
  function blank(){const e=document.createElement("span");e.className="blank";b.append(e)}
  function clue(i){const e=document.createElement("button");e.className="clue"+(diagnostics.clues.includes(i)?" violated":"")+(!clues[i]?" unused":"")+((solved||checked.has(i))?" "+(visible(getLine(Math.floor(i/n),i%n))===clues[i]?"ok":"pending"):"");e.textContent=clues[i]||"";e.disabled=!clues[i];e.tabIndex=-1;e.setAttribute("aria-label","Check clue "+(i+1));e.onclick=()=>checkOne(i);b.append(e)}
  blank();for(let c=0;c<n;c++)clue(c);blank();
@@ -1180,10 +1414,10 @@ function applyPuzzleDefinition(definition,source){
  setStatus(isInfeasible||validationState==="none"?"The initial puzzle is infeasible; check its clues and given cells.":"Puzzle loaded.");
  if(previous)armLoadUndo(previous);
 }
-function load(){try{const raw=$("puzzle").value.trim();if(/^v[12]:/.test(raw)){loadById(raw,10000,false,true);return;}const definition=parsePuzzleDefinition(raw);applyPuzzleDefinition(definition,"imported");$("puzzle").value="";}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
+function load(){try{const raw=$("puzzle").value.trim();if(/^v[123]:/.test(raw)){loadById(raw,10000,false,true);return;}const definition=parsePuzzleDefinition(raw);applyPuzzleDefinition(definition,"imported");$("puzzle").value="";}catch(e){setStatus("Unable to load puzzle: "+e.message)}}
 $("show-solution").onclick=showSolution;$("help-toggle").onclick=()=>toggleHelp($("help-popup").hidden);$("help-close").onclick=()=>toggleHelp(false);$("stats-toggle").onclick=()=>showStatistics($("statistics").hidden);$("stats-close").onclick=()=>showStatistics(false);$("new").onclick=()=>start(10000);$("retry").onclick=retryCurated;$("local-new").onclick=()=>{confirmLoad();++requestId;pendingPuzzleId=null;$("retry").disabled=false;startLocal();setStatus("Locally generated puzzle ready. Difficulty is not guaranteed.");};$("size").oninput=updateAvailability;$("difficulty").oninput=updateAvailability;$("undo").onclick=undoMove;$("redo").onclick=redoMove;$("pencil").onclick=()=>{confirmLoad();if(!gameCanPlay()||showingSolution()||pencilLocked())return;pencilMode=!pencilMode;closePicker();render();setStatus(pencilMode?"Pencil mode: toggle candidate notes in empty cells.":"Pen mode: place building heights.");};
 function historyInputLocked(){
- return !gameCanPlay()||!$("statistics").hidden||!!mpCooldown;
+ return !!survival||!gameCanPlay()||!$("statistics").hidden||!!mpCooldown;
 }
 function undoMove(){
  if(historyInputLocked())return;
@@ -1575,5 +1809,6 @@ window.addEventListener("blur", () => {
  finishPencilKey(true);
  pendingUndo = null;
 });
+setupSurvival();
 updateAvailability();beginStartup();
 </script></body></html>

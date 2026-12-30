@@ -6,10 +6,10 @@ const html = fs.readFileSync(require("node:path").join(__dirname, "../index.html
 const script = html.match(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/i)?.[1];
 assert.ok(script, "inline game script");
 
-test("new published API and eight difficulty levels", () => {
+test("published API and original v1 difficulty levels", () => {
   assert.match(script, /\/SkyscraperSolver\/assets\/puzzles\/puzzles\.js/);
   assert.doesNotMatch(script, /puzzle-bank\/curated\/v1\/api\.js/);
-  assert.match(html, /id="difficulty" type="range" min="0" max="7"/);
+  assert.match(html, /id="difficulty" type="range" min="0" max="49"/);
   const levels = [...script.matchAll(/\["(very_easy|easy|medium|hard|very_hard|extreme|extreme_plus|extreme_plus_plus)","([^"]+)"\]/g)].map(match => match[1]);
   assert.deepEqual(levels, [
     "very_easy", "easy", "medium", "hard", "very_hard",
@@ -17,7 +17,7 @@ test("new published API and eight difficulty levels", () => {
   ]);
 });
 
-test("v2 training is the default and uses numbered tier keys with plus-sign labels", () => {
+test("v3 defaults to 50 levels while legacy links retain their tier keys", () => {
   const block = script.match(/const LEVELS=[\s\S]*?\nlet curatedApi=/)?.[0];
   assert.ok(block);
   const bank = query => {
@@ -25,11 +25,15 @@ test("v2 training is the default and uses numbered tier keys with plus-sign labe
     vm.runInContext(block.replace(/\nlet curatedApi=$/, "") + "\nObject.assign(globalThis,{version:bankVersion, levels:bankLevels});", sandbox);
     return sandbox;
   };
-  assert.equal(bank("").version, "v2");
+  assert.equal(bank("").version, "v3");
+  assert.equal(bank("").levels.length, 50);
+  assert.equal(bank("").levels[0][0], "easy_1");
+  assert.equal(bank("").levels[49][0], "extreme_20");
+  assert.equal(bank("?bank=v2&puzzle=v3:7:hard_1:example").version, "v3");
   assert.equal(bank("?bank=v1").version, "v1");
   assert.equal(bank("?bank=v2&puzzle=v1:7:extreme_plus:example").version, "v1");
   assert.equal(bank("?bank=v1&puzzle=v2:9:extreme_5plus:example").version, "v2");
-  assert.deepEqual(Array.from(bank("").levels.slice(6), pair => Array.from(pair)), [
+  assert.deepEqual(Array.from(bank("?bank=v2").levels.slice(6), pair => Array.from(pair)), [
     ["extreme_1plus", "Extreme+"], ["extreme_2plus", "Extreme++"],
     ["extreme_3plus", "Extreme+++"], ["extreme_4plus", "Extreme++++"],
     ["extreme_5plus", "Extreme+++++"],
@@ -62,7 +66,7 @@ test("shared puzzles load by URL and retain the retry path", () => {
   assert.match(script, /loadById\(sharedId,2000,true\)/);
   assert.match(script, /\(await getApi\(\)\)\.getPuzzleById\(puzzleId\)/);
   assert.match(script, /if\(pendingPuzzleId\)return loadById\(pendingPuzzleId,10000\)/);
-  assert.match(script, /if\(\/\^v\[12\]:\/\.test\(raw\)\)/);
+  assert.match(script, /if\(\/\^v\[123\]:\/\.test\(raw\)\)/);
   assert.match(script, /setPuzzleIdentity\(puzzle\.puzzle_id\|\|null\)/);
   assert.match(script, /pendingPuzzleId=null;setPuzzleIdentity\(null\)/);
 });

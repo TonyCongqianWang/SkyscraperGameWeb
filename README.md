@@ -19,11 +19,19 @@ Use **Edit / create puzzle** beside Import / Export to edit clues and givens on 
 
 ## Curated puzzles
 
-Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. Singleplayer defaults to the v2 training bank, whose eleven difficulty levels extend through Extreme+++++. Use `?bank=v1` to play the original bank.
+Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. Singleplayer defaults to the public v3 bank with Easy 1–10, Medium 1–10, Hard 1–10 and Extreme 1–20. Use `?bank=v1` or `?bank=v2` for older puzzles. Multiplayer still uses its private v2 bank.
 
 Each curated puzzle has a versioned ID (`<version>:<size>:<difficulty>:<original-id>`). You can enter this ID in **Import** under **Puzzle Import / Export** or share its `?puzzle=` URL to load the same puzzle.
 
 If curated loading fails, the current board remains playable and locally generated puzzles remain available.
+
+## Survival
+
+Open **Survival**, choose a v3 difficulty and optionally narrow the grid range. Each board uses a random available size in that range. Set both limits to the same size to practice one grid size. **Return to puzzle** restores your previous singleplayer board.
+
+Start with three lives. Each assignment gets five seconds before the 60-second bank starts draining. A correct height locks the cell and restarts the five seconds. Unused seconds do not accumulate. Pencil notes do not affect the clock. Solving a board carries the remaining bank forward. A wrong pen entry or timeout costs a life and starts a fresh board with a full bank if you have lives left. Loading time is free.
+
+Compare completed boards first, then the sum of fractions from unfinished boards. Each fraction is correct entries divided by initially empty cells. For example, two completed boards and three half-finished boards score **2 solved · 1.5 partial**, behind any run with three completed boards.
 
 ## Deployment
 

@@ -56,8 +56,8 @@ patch('$("stat-domains").textContent=assistLabel(stats.domainAssist);',
   '$("stat-checks").textContent=mpHintUses("check");');
 
 // Both documents use the same assist, input, history, and feedback engine.
-patch("function gameCanPlay(){return !assistSettingsOpen();}", "function gameCanPlay(){return mpCanPlay();}");
-patch("function canShowSolution(){return solutionKnown;}", "function canShowSolution(){return mpCanReviewSolution();}");
+patch("function gameCanPlay(){return !assistSettingsOpen()&&(!survival||survival.playing);}", "function gameCanPlay(){return mpCanPlay();}");
+patch("function canShowSolution(){return solutionKnown&&!survival;}", "function canShowSolution(){return mpCanReviewSolution();}");
 patch('function refreshInput(){', 'function refreshInput(){mpRenderHints();');
 patch('function render(preserveFocus = true) {',
   'function render(preserveFocus = true) {mpRenderHints();');
@@ -65,7 +65,7 @@ patch('$("show-solution").disabled=settingsOpen||!$("statistics").hidden||!canSh
 patch('function showStatistics(show){', 'function showStatistics(show){if(!show&&mpShouldAdvance()){mpAdvance();return;}');
 patch('$("domains").onclick=()=>{', '$("domains").onclick=()=>{return;');
 const nicknameData = JSON.stringify(nicknames).replaceAll("<", "\\u003c");
-patch("updateAvailability();beginStartup();", () => `const mpNicknames=${nicknameData};\n${client}\nmpStartup();`);
+patch("setupSurvival();updateAvailability();beginStartup();", () => `const mpNicknames=${nicknameData};\n${client}\nmpStartup();`);
 
 const landing = replaceOnce(original, body,
   body + '<nav style="padding:8px 0"><a href="./multiplayer.html">Play multiplayer →</a></nav>');
