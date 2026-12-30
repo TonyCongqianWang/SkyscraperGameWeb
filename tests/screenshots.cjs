@@ -80,7 +80,7 @@ fs.mkdirSync(output, { recursive: true });
         failures.push(name + ': board remains locked after hiding statistics');
       if (!(await page.locator('#undo').isDisabled()))
         failures.push(name + ': Undo is enabled without an assignment to undo');
-      const assist = page.getByRole('dialog', {name:'Assist Settings'});
+      const assist = page.getByRole('dialog', {name:'Assist settings'});
       const assistToggle = page.locator('#domains');
       await assistToggle.click();
       const assistLayout = await assist.evaluate(panel => {
@@ -95,9 +95,9 @@ fs.mkdirSync(output, { recursive: true });
         };
       });
       if (assistLayout.centerError > 2 || assistLayout.rowDifference > 1)
-        failures.push(name + ': Assist Settings is off-center or its rows are uneven');
+        failures.push(name + ': Assist settings is off-center or its rows are uneven');
       if (!assistLayout.locked || !(await page.locator('#load').isEnabled()))
-        failures.push(name + ': Assist Settings should lock the board and leave puzzle loading enabled');
+        failures.push(name + ': Assist settings should lock the board and leave puzzle loading enabled');
       await page.screenshot({path: path.join(output, name + '-assist.png'), fullPage:true});
       if (name === 'desktop-1440x900') {
         await page.evaluate(() => {
@@ -113,7 +113,7 @@ fs.mkdirSync(output, { recursive: true });
         await page.locator('#new').click();
         await page.locator('#puzzle-id').filter({hasText:'assist-check'}).waitFor();
         if (!(await assist.isVisible()) || !(await boardCell.isDisabled()))
-          failures.push(name + ': loading a new puzzle closed Assist Settings or unlocked the board');
+          failures.push(name + ': loading a new puzzle closed Assist settings or unlocked the board');
         await assist.getByRole('radio', {name:'Off'}).check();
         await assist.getByRole('switch', {name:'Dead-end detection'}).click();
         if (await assist.getByRole('switch').getAttribute('aria-checked') !== 'false')

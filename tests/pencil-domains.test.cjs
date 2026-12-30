@@ -101,8 +101,8 @@ const keyboardSource = sourceBetween('let pencilKeyDownAt = null', '\nsetupSurvi
   .replace(/\s+/g, '');
 
 test('T shortcut is highlighted and routes through the existing mode toggle', () => {
-  assert.match(html, /Use Pencil \(<strong>t<\/strong>\)/);
-  assert.match(script, /pencil"\)\.replaceChildren\(document\.createTextNode\(pencilMode\?"Use Pen \(":"Use Pencil \("/);
+  assert.match(html, /Use pencil \(<strong>t<\/strong>\)/);
+  assert.match(script, /pencil"\)\.replaceChildren\(document\.createTextNode\(pencilMode\?"Use pen \(":"Use pencil \("/);
   assert.match(keyboardSource, /e\.key\.toLowerCase\(\)==="t"&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
   assert.match(keyboardSource, /if\(!\$\("pencil"\)\.disabled\)\{e\.preventDefault\(\);if\(pencilKeyDownAt===null\)/);
   assert.match(keyboardSource, /pencilKeyDownAt=performance\.now\(\);pencilKeyOriginalMode=pencilMode;\$\("pencil"\)\.click\(\)/);

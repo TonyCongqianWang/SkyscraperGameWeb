@@ -293,3 +293,31 @@ test("both mode panels stay visible and the last played mode leads across reload
  await p.reload();
  assert.equal(await first(),"training-controls");
 });
+
+test("survival setup and start share the training action colors",async t=>{
+ const p=await game(t);
+ const style=id=>p.locator(id).evaluate(button=>{
+  const {backgroundImage,borderColor,boxShadow}=getComputedStyle(button);
+  return {backgroundImage,borderColor,boxShadow};
+ });
+ await p.mouse.move(0,0);
+ const normal=await style("#new");
+ assert.match(normal.backgroundImage,/linear-gradient/);
+ assert.deepEqual(await style("#survival-open"),normal);
+ await p.hover("#new");
+ const hover=await style("#new");
+ assert.notDeepEqual(hover,normal);
+ const setup=p.getByRole("button",{name:"Set up survival",exact:true});
+ await setup.hover();
+ assert.deepEqual(await style("#survival-open"),hover);
+ await setup.click();
+ await p.mouse.move(0,0);
+ const start=p.getByRole("button",{name:"Start survival",exact:true});
+ await start.waitFor();
+ assert.deepEqual(await style("#survival-start"),normal);
+ await start.hover();
+ assert.deepEqual(await style("#survival-start"),hover);
+ await p.selectOption("#survival-level","extreme_20");
+ assert.ok(await start.isDisabled());
+ assert.notDeepEqual(await style("#survival-start"),normal);
+});
