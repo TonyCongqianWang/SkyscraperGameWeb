@@ -54,14 +54,18 @@ fs.mkdirSync(output, { recursive: true });
         const board = document.querySelector('#board').getBoundingClientRect();
         const stats = document.querySelector('#statistics').getBoundingClientRect();
         const game = document.querySelector('.game-panel').getBoundingClientRect();
-        const sidebar = document.querySelector('.controls').getBoundingClientRect();
+        const panels = [...document.querySelectorAll('.mode-panels > .panel')];
+        const [first, last] = panels.map(panel => panel.getBoundingClientRect());
+        const divider = getComputedStyle(document.querySelector('#training-controls h3'));
         const center = r => ({x:(r.left+r.right)/2,y:(r.top+r.bottom)/2});
         const buttons = [...document.querySelectorAll('.actions button')];
         return {
           centerErrorX:Math.abs(center(board).x-center(stats).x),
           centerErrorY:Math.abs(center(board).y-center(stats).y),
           locked:buttons.slice(0,4).every(b=>b.disabled) && [...document.querySelectorAll('#pad button,#board button')].every(b=>b.disabled),
-          panelBottomDelta:Math.abs(game.bottom-sidebar.bottom),
+          panelBottomDelta:Math.abs(game.bottom-last.bottom),
+          splitModes:first.bottom < last.top && panels.every(panel => parseFloat(getComputedStyle(panel).borderRadius)>0),
+          hasDivider:parseFloat(divider.borderTopWidth)>0,
           buttonRows:[...new Set(buttons.map(b=>Math.round(b.getBoundingClientRect().top)))].map(y=>buttons.filter(b=>Math.abs(b.getBoundingClientRect().top-y)<2).length),
         };
       });
@@ -70,6 +74,8 @@ fs.mkdirSync(output, { recursive: true });
         failures.push(name + ': statistics overlay not centered on board (' +
           overlay.centerErrorX.toFixed(1) + ', ' + overlay.centerErrorY.toFixed(1) + 'px)');
       if (!overlay.locked) failures.push(name + ': gameplay remains interactive while statistics is open');
+      if (!overlay.splitModes || !overlay.hasDivider)
+        failures.push(name + ': expected separate mode panels and a divider above import/export');
       if (!stacked && overlay.panelBottomDelta > 2)
         failures.push(name + ': outer panel bottoms differ by ' + overlay.panelBottomDelta.toFixed(1) + 'px');
       if (overlay.buttonRows.length===2 && overlay.buttonRows[1]===1 && overlay.buttonRows[0]===4)

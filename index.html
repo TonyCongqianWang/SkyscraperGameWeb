@@ -100,7 +100,7 @@ a{color:var(--theme-link)}
 .clue.ok{color:#16a34a!important}.clue.pending{color:#bb3b2b!important}
 .blank{background:transparent;border:1px solid transparent}
 .pad button,.actions button,.primary{border:1px solid var(--theme-gold-border);background:var(--theme-sand);color:var(--theme-text);border-radius:10px}
-.primary{background:var(--theme-secondary);color:var(--theme-text);border-color:var(--theme-border)}.primary:not(:disabled):hover{background:var(--theme-hover)}.primary:disabled{opacity:.42;cursor:not-allowed;background:var(--theme-disabled-bg);border-color:var(--theme-disabled-border);color:var(--theme-disabled-text)}#retry{width:100%;padding:9px;border:1px solid var(--theme-gold-border);background:var(--theme-sand);border-radius:9px;cursor:pointer}#local-controls{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--theme-border);padding-top:12px}#local-controls[hidden]{display:none}select option:disabled{color:#999}
+.primary{background:var(--theme-secondary);color:var(--theme-text);border-color:var(--theme-border)}.primary:not(:disabled):hover{background:var(--theme-hover)}.primary:disabled{opacity:.42;cursor:not-allowed;background:var(--theme-disabled-bg);border-color:var(--theme-disabled-border);color:var(--theme-disabled-text)}#retry{width:100%;padding:9px;border:1px solid var(--theme-gold-border);background:var(--theme-sand);border-radius:9px;cursor:pointer}#local-controls{display:flex;flex-direction:column;gap:10px}#local-controls[hidden]{display:none}select option:disabled{color:#999}
 #status{color:var(--theme-text)}#status.error{color:#b42318;font-weight:800}.cell.empty-domain{background:#f6ded8!important;box-shadow:inset 0 0 0 2px #d8a39a;color:#88463d}.cell.empty-domain::after{
   content:"×";
   position:absolute;
@@ -364,22 +364,27 @@ body.editing-puzzle .controls{opacity:.65}
 .survival-dialog select{font-size:16px;min-height:42px;margin:4px 0 8px}
 .survival-dialog .actions{display:flex;flex-wrap:nowrap;margin:14px 0 0}
 .survival-dialog .actions button{flex:1;min-height:44px;margin:0}
-.controls .mode-section{display:flex;flex-direction:column;gap:inherit;min-width:0;margin:0;padding:0;border:0}
+.mode-panels{gap:14px;min-width:0}
+.mode-section{display:flex;flex-direction:column;gap:8px;min-width:0;margin:0}
 .controls .mode-title{font-size:21px;letter-spacing:0;font-weight:750}
-.controls .mode-title::before{content:"";display:inline-block;width:4px;height:.85em;margin-right:8px;border-radius:4px;background:var(--theme-gold-accent)}
-.controls .mode-section+.mode-section{margin-top:7px;padding-top:12px;border-top:1px solid var(--theme-border)}
 #training-controls:disabled{opacity:.76}
 #training-controls:disabled .primary{opacity:1}
 #training-controls:disabled :disabled{cursor:not-allowed}
-#training-controls h3{font-size:16px}
+#training-controls h3{font-size:16px;border-top:1px solid var(--theme-border);margin-top:7px;padding-top:12px}
 #survival-open{margin:2px 0 0;min-height:40px}
 #survival-message{font-size:14px;font-weight:600}
 #survival-message:empty,#survival-controls [hidden]{display:none}
 #board.concealed{visibility:hidden}
 @media(min-width:901px){
+ #training-controls{flex-grow:1;justify-content:space-between}
  #training-controls input[type=range]{padding-block:3px}
- #training-controls textarea{height:60px}
- #training-controls #local-controls{gap:5px;padding-top:6px}
+ #training-controls textarea{height:60px;flex-grow:.35;max-height:140px}
+ #training-controls #local-controls{gap:5px}
+}
+@media(min-width:901px) and (max-height:820px){
+ .mode-panels{gap:10px}
+ .mode-section{gap:4px}
+ #training-controls h3{margin-top:4px;padding-top:8px}
 }
 #survival-end{width:auto;margin:0;padding:5px 12px;background:var(--theme-panel)}
 #survival-end[hidden]{display:none}
@@ -462,8 +467,8 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 <div class="actions" id="editor-actions" hidden><label for="draft-size">Grid size</label><select id="draft-size" style="width:auto"></select><button id="editor-cancel-draft" type="button">Cancel</button><button id="editor-clear" type="button">Clear all</button><button id="editor-apply" type="button" class="primary">Finish editing / play</button></div>
 <p id="assist-lock" role="tooltip">Assist settings cannot be changed during survival.</p>
 <p id="status" role="status" aria-live="polite"></p>
-<div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="panel controls">
-<fieldset class="mode-section" id="training-controls" aria-labelledby="training-title">
+<div class="game-meta"><p id="puzzle-id" class="sub" hidden></p><div class="help-wrap"><button id="help-toggle" type="button" aria-expanded="false" aria-controls="help-popup">How to play?</button></div></div></main><aside class="controls mode-panels">
+<fieldset class="panel mode-section" id="training-controls" aria-labelledby="training-title">
 <h2 class="mode-title" id="training-title">Training mode</h2>
 <label for="size">Grid size <output id="sizeOut">5 × 5</output></label><input id="size" type="range" min="4" max="9" step="1" value="5">
 <label for="difficulty">Difficulty <output id="difficultyOut">Loading…</output></label><input id="difficulty" type="range" min="0" max="49" step="1" value="2" disabled><p id="difficultyCount" class="sub"></p>
@@ -472,7 +477,7 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 
 <h3>Puzzle import / export</h3><textarea id="puzzle" rows="3" aria-label="Puzzle data" placeholder="Puzzle ID or quoted clues and optional grid"></textarea><div class="puzzle-io-buttons"><button id="load" class="primary" type="button">Import</button><button id="copy" class="primary" type="button">Export</button></div><button id="edit-puzzle" class="primary" type="button">Edit / create puzzle</button>
 </fieldset>
-<section class="mode-section" id="survival-controls" aria-labelledby="survival-title">
+<section class="panel mode-section" id="survival-controls" aria-labelledby="survival-title">
 <h2 class="mode-title" id="survival-title">Survival</h2>
 <p id="survival-message" role="status"></p>
 <p class="sub" id="survival-intro">3 lives · 5s per move · 60s reserve</p>
