@@ -27,13 +27,22 @@ If curated loading fails, the current board remains playable and locally generat
 
 ## Survival
 
-Open **Survival**, choose a v3 difficulty and optionally narrow the grid range. Each board uses a random available size in that range. Set both limits to the same size to practice one grid size. **Return to puzzle** restores your previous singleplayer board.
+Open **Survival** to choose any of the 50 v3 difficulties. The optional grid range defaults to 4–9 and includes both limits. Choose the same size twice for one size. The dialog shows how many puzzles match and keeps these choices separate from regular Singleplayer.
 
-Start with three lives. Each assignment gets five seconds before the 60-second bank starts draining. A correct height locks the cell and restarts the five seconds. Unused seconds do not accumulate. Pencil notes do not affect the clock. Solving a board carries the remaining bank forward. A wrong pen entry or timeout costs a life and starts a fresh board with a full bank if you have lives left. Loading time is free.
+Your current Off, Light or Full Assist settings stay in effect and are locked for the run. Play starts with three lives after the first board loads and counts down from three. Loading and the countdown are free. **Play again** starts a fresh run with the same settings.
+
+Each move gets five seconds before the 60-second reserve starts draining. Correct heights lock in place and restart the five seconds. Spare seconds do not accumulate. Pencil notes leave the clock alone. Once Assist accepts a pen entry, it must match the canonical solution. A mismatch or timeout costs one life and starts a fresh board with a full reserve if you have lives left. Solving a board carries your remaining reserve forward.
+
+**End run** asks for confirmation while the clock keeps running. Ending voluntarily counts progress on your current board without taking another life. **Return to puzzle** restores your previous board, notes, undo and redo history, statistics and settings.
+
+Every matching puzzle has the same chance of selection. The game shuffles up to 100 indices at a time and requests one record at a time. Retry keeps the same index. After every record has appeared, a new cycle starts with a different record whenever possible.
 
 Compare completed boards first, then the sum of fractions from unfinished boards. Each fraction is correct entries divided by initially empty cells. For example, two completed boards and three half-finished boards score **2 solved · 1.5 partial**, behind any run with three completed boards.
 
 ## Deployment
+
+**Survival dependency.** Deploy [SkyscraperSolver PR #198](https://github.com/TonyCongqianWang/SkyscraperSolver/pull/198) before merging this feature. Confirm that the [published puzzle module](https://tonycongqianwang.github.io/SkyscraperSolver/assets/puzzles/puzzles.js) exports `getPuzzleByIndex`. Older deployments keep regular play available and disable starting Survival.
+
 
 Set **Settings → Pages → Build and deployment** to **GitHub Actions**. The workflow `.github/workflows/deploy.yml` deploys on pushes to `main`.
 

@@ -47,3 +47,46 @@ test("three losses accumulate fractions independently of completed puzzles",()=>
  assert.equal(run.lives,0);
  assert.equal(run.playing,false);
 });
+
+const SurvivalSampler=vm.runInNewContext(source+"\nSurvivalSampler");
+for(const count of [1,2,99,100,101,237,10003]){
+ test("batch boundaries, exhaustion and resampling for "+count+" records",()=>{
+  let draws=0,seed=13;
+  const sampler=new SurvivalSampler(new SurvivalRun("easy_1",4,9),{4:{easy_1:count}},()=>{
+   draws++;
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   return seed/2**32;
+  });
+  assert.equal(draws,0);
+  let previous;
+  for(let cycle=0;cycle<3;cycle++){
+   const seen=new Set();
+   for(let i=0;i<count;i++){
+    const {index}=sampler.peek();
+    assert.equal(sampler.peek().index,index);
+    assert.equal(draws,cycle*count+Math.min(count,100*(1+Math.floor(i/100))));
+    assert.ok(index>=0&&index<count);
+    if(count>1)assert.notEqual(index,previous);
+    seen.add(index);
+    previous=index;
+    sampler.consume();
+   }
+   assert.equal(seen.size,count);
+   assert.equal(sampler.swaps.size,0);
+  }
+ });
+}
+test("every eligible record has one ticket including across unequal size shards",()=>{
+ const run=new SurvivalRun("hard_2",5,8);
+ const sizes={4:{hard_2:50},5:{hard_2:1},6:{easy_1:100},7:{hard_2:0},8:{hard_2:3},9:{hard_2:4}};
+ for(let i=0;i<4;i++){
+  const sampler=new SurvivalSampler(run,sizes,()=>(i+0.5)/4);
+  assert.equal(sampler.total,4);
+  assert.deepEqual({...sampler.peek()},i?{size:8,index:i-1}:{size:5,index:0});
+ }
+ assert.throws(()=>new SurvivalSampler(run,{}).peek(),/No matching/);
+ const large=new SurvivalSampler(run,{5:{hard_2:10**8}});
+ large.peek();
+ assert.equal(large.queue.length,100);
+ assert.ok(large.swaps.size<=100);
+});

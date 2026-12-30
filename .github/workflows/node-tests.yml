@@ -26,6 +26,8 @@ jobs:
         run: node --test tests/*.test.cjs
       - name: Install pinned multiplayer test dependencies
         run: npm ci --no-audit --no-fund
+      - name: Run Survival browser tests
+        run: node --test tests/survival.integration.cjs
       - name: Run Workers and desktop/mobile browser integration tests
         run: npm run test:multiplayer
 

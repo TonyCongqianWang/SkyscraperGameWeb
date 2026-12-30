@@ -1,0 +1,262 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {pathToFileURL}=require("node:url");
+const path=require("node:path");
+const {chromium}=require("playwright-core");
+const url=pathToFileURL(path.resolve(__dirname,"../index.html")).href;
+
+// A legal but incorrect 2 at the top left distinguishes canonical checks
+// from local checks. Control the network independently of the gameplay clock.
+const api=`
+const solution=size=>Array.from({length:size*size},(_,i)=>(Math.floor(i/size)+i)%size+1);
+const record=({version,size,difficulty,index=0})=>({
+ size,difficulty,puzzle_id:[version,size,difficulty,index].join(":"),
+ clues:Array(size*4).fill(0),canonical_solution:solution(size),
+ givens:solution(size).map((v,i)=>i<2*size?0:v)
+});
+window.requests=[];
+export async function getMetadata(version){
+ return {sizes:version==="v3"?{4:{easy_1:3},5:{medium_1:1}}:{5:{medium:1}}};
+}
+export async function getRandomPuzzle(options){return record(options)}
+export async function getPuzzleById(id){
+ const [version,size,difficulty,index]=id.split(":");
+ return record({version,size:Number(size),difficulty,index});
+}
+export async function getPuzzleByIndex(options){
+ requests.push(options);
+ if(window.delayLoad)await new Promise(resolve=>window.releaseLoad=resolve);
+ if(window.failOnce){window.failOnce=false;throw Error("offline")}
+ return record(options);
+}`;
+
+async function game(t,mobile=false){
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||"/usr/bin/google-chrome",args:["--no-sandbox"]});
+ t.after(()=>browser.close());
+ const p=await browser.newPage({viewport:mobile?{width:360,height:640}:{width:1366,height:768},hasTouch:mobile,isMobile:mobile});
+ const errors=[];
+ p.on("pageerror",error=>errors.push(error.message));
+ t.after(()=>assert.deepEqual(errors,[]));
+ p.setDefaultTimeout(5000);
+ await p.route("**/puzzles.js",r=>r.fulfill({contentType:"text/javascript",headers:{"access-control-allow-origin":"*"},body:api}));
+ await p.clock.install({time:new Date("2026-01-01T00:00:00Z")});
+ await p.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+ await p.goto(url);
+ await p.locator("#puzzle-id").waitFor();
+ return p;
+}
+async function start(p,mode){
+ await p.click("#domains");
+ await p.getByRole("radio",{name:mode,exact:true}).check();
+ await p.click("#assist-close");
+ await p.click("#survival-open");
+ assert.match(await p.innerText("#setup-assist"),new RegExp(mode));
+ assert.equal(await p.locator("#survival-level option").count(),50);
+ assert.equal(await p.inputValue("#min-size"),"4");
+ assert.equal(await p.inputValue("#max-size"),"9");
+ assert.ok(await p.evaluate(()=>document.querySelector("#survival-setup").getBoundingClientRect().bottom<=innerHeight));
+ await p.selectOption("#max-size","4");
+ await p.selectOption("#survival-level","extreme_20");
+ assert.ok(await p.isDisabled("#survival-start"));
+ await p.selectOption("#survival-level","easy_1");
+ await p.click("#survival-start");
+}
+async function end(p){
+ await p.click("#survival-end");
+ await p.click("#end-confirm");
+ await p.locator("#survival-again").waitFor();
+}
+for(const mode of ["Off","Light","Full"])test("countdown, Assist lock and pen input in "+mode,async t=>{
+ const mobile=mode==="Light";
+ const p=await game(t,mobile);
+ await start(p,mode);
+ const cell=p.locator(".cell").first();
+ for(const digit of [3,2,1]){
+  assert.equal(await p.innerText("#countdown"),String(digit));
+  assert.ok(await cell.isDisabled());
+  await p.keyboard.press("ArrowRight");
+  await p.keyboard.press("1");
+  assert.equal(await p.evaluate(()=>selected),-1);
+  await p.clock.fastForward(1000);
+ }
+ assert.ok(await cell.isEnabled());
+ assert.equal(await p.innerText("#bank-time"),"60.0s");
+ assert.equal(await p.innerText("#move-time"),"5.0s");
+ assert.equal(await p.innerText("#domains"),"Assist: "+mode);
+ assert.match(await p.getAttribute("#domains","title"),/cannot be changed/);
+ await p.focus("#domains");
+ assert.ok(await p.isVisible("#assist-lock"));
+ if(mobile)await p.tap("#domains");
+ else await p.keyboard.press("Enter");
+ assert.ok(await p.isHidden("#assist-dialog"));
+ assert.equal(await p.isHidden("#pencil"),mode==="Full");
+ assert.equal((await cell.innerText()).includes("1"),mode==="Full");
+ if(mode!=="Full"){
+  await p.click("#pencil");
+  await cell.click();
+  await p.click("#pad button:nth-child(2)");
+  assert.equal(await p.evaluate(()=>manualCandidates.get(0).has(2)),true);
+  await p.clock.fastForward(6000);
+  assert.equal(await p.innerText("#bank-time"),"59.0s");
+  await p.click("#pencil");
+ }
+ if(mode!=="Off"){
+  await cell.focus();
+  await cell.click();
+  await p.keyboard.press("3"); // excluded by a given
+  assert.equal(await p.evaluate(()=>survival.lives),3);
+  assert.equal(await p.evaluate(()=>!!mpCooldown),mode==="Light");
+  await p.clock.fastForward(1100);
+ }
+ if(mode==="Off"){
+  await cell.click();
+  await p.keyboard.press("2");
+ }else if(mobile){
+  await cell.tap();
+  await p.tap("#pad button:nth-child(2)");
+ }else{
+  await cell.dblclick();
+  await p.click("#picker-pad button:nth-child(2)");
+ }
+ assert.equal(await p.evaluate(()=>survival.lives),2);
+ assert.equal(await p.innerText("#bank-time"),"60.0s");
+ assert.ok(await p.isHidden("#countdown"));
+ assert.ok(await cell.isEnabled());
+ await cell.click();
+ await p.keyboard.press("1");
+ for(const key of ["Backspace","Delete","Control+z","Control+y","2"])await p.keyboard.press(key);
+ assert.equal(await p.evaluate(()=>grid[0][0]),1);
+ assert.ok(await p.isDisabled("#show-solution"));
+ await p.click("#survival-end");
+ await p.clock.fastForward(7500);
+ assert.equal(await p.innerText("#bank-time"),"57.5s");
+ await p.click("#end-cancel");
+ await end(p);
+ assert.equal(await p.innerText("#partial-score"),"0.1250");
+ assert.equal(await p.evaluate(()=>survival.lives),2);
+ await p.click("#survival-again");
+ assert.equal(await p.innerText("#countdown"),"3");
+ await end(p);
+ await p.clock.fastForward(80000);
+ assert.equal(await p.evaluate(()=>survival.playing),false);
+ assert.equal(await p.evaluate(()=>survival.lives),3);
+ await p.click("#survival-exit");
+ assert.equal(await p.innerText("#domains"),"Assist: "+mode);
+ assert.equal(await p.getAttribute("#domains","aria-describedby"),null);
+});
+
+test("cancel loading, ignore late results and retry the same record",async t=>{
+ const p=await game(t);
+ await p.evaluate(()=>window.delayLoad=true);
+ await start(p,"Light");
+ assert.ok(await p.isHidden("#countdown"));
+ await end(p);
+ await p.evaluate(()=>{window.delayLoad=false;window.failOnce=true});
+ await p.click("#survival-again");
+ await p.click("#survival-retry");
+ assert.equal(await p.evaluate(()=>requests.length),3);
+ assert.deepEqual(await p.evaluate(()=>requests[1]),await p.evaluate(()=>requests[2]));
+ await p.clock.fastForward(1000);
+ await p.evaluate(()=>releaseLoad());
+ assert.equal(await p.innerText("#countdown"),"2");
+ await p.clock.fastForward(2000);
+ await p.evaluate(()=>window.delayLoad=true);
+ await p.clock.fastForward(65000);
+ assert.equal(await p.evaluate(()=>survival.lives),2);
+ await end(p);
+ await p.click("#survival-exit");
+ await p.evaluate(()=>releaseLoad());
+ await p.clock.fastForward(80000);
+ assert.equal(await p.evaluate(()=>survival),null);
+ assert.equal(await p.locator(".cell").count(),25);
+});
+
+test("regular settings and full board state survive a run, including undo and redo",async t=>{
+ const p=await game(t);
+ await p.click("#pencil");
+ await p.locator(".cell").nth(2).click();
+ await p.click("#pad button:first-child");
+ await p.click("#pencil");
+ for(let i=0;i<2;i++){
+  await p.locator(".cell").nth(i).click();
+  await p.keyboard.press(String(i+1));
+ }
+ await p.click("#undo");
+ await p.clock.fastForward(12340);
+ await p.click("#stats-toggle");
+ const snapshot=()=>p.evaluate(()=>{
+  const state=capturePuzzle();
+  delete state.feedback;
+  delete state.stats.startedAt; // The elapsed time is restored with a new clock origin.
+  return JSON.stringify(state,(_,v)=>v instanceof Map||v instanceof Set?[...v]:v);
+ });
+ const before=await snapshot();
+ assert.equal(await p.evaluate(()=>history.length+redoHistory.length),2);
+ await p.click("#survival-open");
+ await p.click("#survival-start");
+ await p.clock.fastForward(3000);
+ await p.clock.fastForward(8000);
+ await end(p);
+ await p.click("#survival-exit");
+ assert.equal(await snapshot(),before);
+});
+
+test("regular links and imported IDs round-trip for every bank",async t=>{
+ const p=await game(t);
+ for(const version of ["v1","v2","v3"]){
+  const level=version==="v3"?"medium_1":"medium";
+  await p.goto(url+"?bank="+version);
+  await p.locator("#puzzle-id").waitFor();
+  assert.equal(new URL(p.url()).searchParams.get("puzzle"),version+":5:"+level+":0");
+  const id=version+":5:"+level+":1";
+  await p.fill("#puzzle",id);
+  await p.click("#load");
+  await p.locator("#puzzle-id").filter({hasText:id}).waitFor();
+  assert.equal(new URL(p.url()).searchParams.get("puzzle"),id);
+  await p.reload();
+  await p.locator("#puzzle-id").filter({hasText:id}).waitFor();
+  assert.equal(await p.evaluate(()=>bankVersion),version);
+ }
+});
+
+test("the reserve carries over a solve and the last timeout closes confirmation",async t=>{
+ const p=await game(t);
+ await start(p,"Light");
+ await p.clock.fastForward(3000);
+ await p.clock.fastForward(7000);
+ for(let i=0;i<8;i++){
+  await p.locator(".cell").nth(i).click();
+  await p.keyboard.press(String((Math.floor(i/4)+i)%4+1));
+ }
+ assert.equal(await p.innerText("#solved-count"),"1");
+ assert.equal(await p.innerText("#partial-score"),"0.0000");
+ assert.equal(await p.innerText("#bank-time"),"58.0s");
+ assert.ok(await p.isHidden("#countdown"));
+ await p.clock.fastForward(63000);
+ assert.equal(await p.innerText("#bank-time"),"60.0s");
+ await p.clock.fastForward(65000);
+ assert.equal(await p.innerText("#lives"),"1 / 3");
+ await p.click("#survival-end");
+ await p.clock.fastForward(65000);
+ assert.ok(await p.isHidden("#end-dialog"));
+ assert.equal(await p.innerText("#lives"),"0 / 3");
+ assert.ok(await p.isVisible("#survival-again"));
+ assert.ok(await p.isVisible("#survival-exit"));
+ assert.equal(await p.evaluate(()=>requests.length),4);
+});
+
+test("older API deployments still allow regular play but cannot start Survival",async t=>{
+ const p=await game(t);
+ await p.evaluate(async()=>{
+  const {getMetadata,getRandomPuzzle,getPuzzleById}=await getApi();
+  curatedApi=Promise.resolve({getMetadata,getRandomPuzzle,getPuzzleById});
+ });
+ await p.click("#survival-open");
+ assert.ok(await p.isDisabled("#survival-start"));
+ assert.match(await p.innerText("#survival-available"),/updated puzzle service/);
+ await p.keyboard.press("Escape");
+ await p.click("#new");
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("1");
+ assert.equal(await p.evaluate(()=>grid[0][0]),1);
+});
