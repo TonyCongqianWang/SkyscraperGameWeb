@@ -418,14 +418,13 @@ body.editing-puzzle .controls{opacity:.65}
  .mode-section{gap:4px}
  #training-controls h3{margin-top:4px;padding-top:8px}
 }
-#survival-end{width:auto;margin:0;padding:5px 12px;background:var(--theme-panel)}
-#survival-end[hidden]{display:none}
 #countdown:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;z-index:11;background:var(--theme-panel);border-radius:14px;border:2px solid var(--theme-gold-border);font-size:clamp(90px,24vmin,180px);font-weight:800;color:var(--theme-gold-deep)}
 #assist-lock{display:none;margin:4px auto;font-size:13px;text-align:center}
 body.surviving .actions:has(#domains:is(:hover,:focus)) ~ #assist-lock{display:block}
 .size-range{display:flex;gap:8px}
 .size-range label{flex:1}
-#survival-bar:not([hidden]){display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px 16px;padding:8px;background:var(--theme-sand);border-radius:9px;font-size:14px;font-variant-numeric:tabular-nums}
+#survival-bar:not([hidden]){display:grid;gap:5px;padding:8px;background:var(--theme-sand);border-radius:9px;font-size:14px;font-variant-numeric:tabular-nums}
+#survival-bar > div{display:flex;justify-content:center;gap:clamp(6px,2vw,16px);text-align:center;overflow-wrap:anywhere}
 #survival-bar.urgent{background:#ffe2df;color:#842515}
 body.surviving #source-note,body.surviving .game-meta{display:none}
 </style>
@@ -433,9 +432,8 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 <body><div class="wrap">
 <div class="layout"><main class="panel game-panel">
 <div class="panel-head"><h2 id="heading">Skyscrapers</h2><p id="source-note" class="sub" role="status">Loading curated puzzle…</p></div><div id="survival-bar" hidden>
-<span>Lives <b id="lives"></b></span><span>Move <b id="move-time"></b></span><span>Bank <b id="bank-time"></b></span>
-<span>Solved <b id="solved-count"></b></span><span>Tiebreak <b id="partial-score"></b></span>
-<button class="primary" id="survival-end">End run</button>
+<div><span>Lives <b id="lives"></b></span><span>Move <b id="move-time"></b></span><span>Bank <b id="bank-time"></b></span></div>
+<div><span>Solved <b id="solved-count"></b></span><span>Tiebreak <b id="partial-score"></b></span></div>
 </div><div class="board-stage"><div id="countdown" role="status" hidden></div><div id="board" class="board" aria-label="Skyscrapers puzzle"></div>
 <section id="assist-dialog" class="assist-settings" role="dialog" aria-labelledby="assist-title" hidden>
   <div class="statistics-head"><h3 id="assist-title" tabindex="-1">Assist settings</h3><button id="assist-close" type="button" aria-label="Close assist settings">×</button></div>
@@ -530,7 +528,9 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 <p class="sub">Solve as many as you can. Partial progress breaks ties.</p>
 <button id="survival-open" class="primary" aria-haspopup="dialog" aria-controls="survival-setup" disabled>Set up survival</button>
 <button class="primary" id="survival-retry" hidden>Retry puzzle load</button>
+<button class="primary" id="survival-end" hidden>End run</button>
 <button class="primary" id="survival-again" hidden>Play again</button>
+<button class="primary" id="survival-change" aria-haspopup="dialog" aria-controls="survival-setup" hidden>Change settings</button>
 <button class="primary" id="survival-exit" hidden>Return to training mode</button>
 </section>
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
@@ -949,7 +949,7 @@ function cancelSurvival(run){
 function endSurvival(run,result){
  cancelSurvival(run);
  $("survival-end").hidden=$("survival-retry").hidden=true;
- $("survival-again").hidden=$("survival-exit").hidden=false;
+ $("survival-again").hidden=$("survival-change").hidden=$("survival-exit").hidden=false;
  $("survival-title").textContent="Survival · Game over";
  $("survival-message").textContent=result+". Final score — "+run.solved+" solved · "+run.tiebreak.toFixed(4)+" partial.";
  setStatus("Game over · "+$("survival-message").textContent);
@@ -1102,7 +1102,7 @@ function startSurvival(){
  $("domains").setAttribute("aria-describedby","assist-lock");
  $("domains").removeAttribute("aria-haspopup");
  $("survival-bar").hidden=$("survival-end").hidden=false;
- $("survival-again").hidden=$("survival-exit").hidden=true;
+ $("survival-again").hidden=$("survival-change").hidden=$("survival-exit").hidden=true;
  $("survival-title").textContent="Survival";
  showStatistics(false);
  showSurvivalScore(run);
@@ -1154,7 +1154,7 @@ function setupSurvival(){
   for(const id of ["min-size","max-size"])$(id).add(new Option(size+" × "+size,size));
  }
  $("max-size").value="9";
- $("survival-open").onclick=openSurvivalSetup;
+ $("survival-open").onclick=$("survival-change").onclick=openSurvivalSetup;
  for(const field of $("survival-setup").querySelectorAll(".run-settings input")){
   field.oninput=()=>{
    const before=field.value.slice(0,field.selectionStart);
@@ -1186,7 +1186,7 @@ function setupSurvival(){
   for(const name of ["title","aria-describedby"])$("domains").removeAttribute(name);
   $("domains").setAttribute("aria-haspopup","dialog");
   document.body.classList.remove("surviving");
-  $("survival-bar").hidden=$("survival-again").hidden=$("survival-exit").hidden=true;
+  $("survival-bar").hidden=$("survival-again").hidden=$("survival-change").hidden=$("survival-exit").hidden=true;
   $("survival-title").textContent="Survival";
   $("survival-message").textContent="";
   $("survival-open").hidden=$("survival-intro").hidden=false;
