@@ -364,6 +364,26 @@ body.editing-puzzle .controls{opacity:.65}
 .survival-dialog select{font-size:16px;min-height:42px;margin:4px 0 8px}
 .survival-dialog .actions{display:flex;flex-wrap:nowrap;margin:14px 0 0}
 .survival-dialog .actions button{flex:1;min-height:44px;margin:0}
+#survival-setup{width:min(94vw,410px)}
+.run-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 12px}
+.run-settings input{display:block;margin-top:4px;font-size:16px;min-height:42px}
+.run-settings label{font-size:12px}
+#setup-assist{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0;padding:10px 12px;font-size:14px}
+#setup-assist::after{content:"Change ›";color:var(--theme-link)}
+#survival-assist{width:min(88vw,320px);padding:12px 14px}
+#survival-available{font-size:13px;margin:8px 0 0}
+#survival-setup .sub{font-size:13px}
+@media(max-width:380px){
+ #survival-setup{padding:14px}
+ .run-settings{gap:6px}
+ .run-settings label{font-size:11px}
+}
+@media(max-height:620px){
+ #survival-setup p{margin:6px 0;font-size:13px}
+ #survival-setup select{margin-bottom:4px}
+ #survival-setup .actions{margin-top:8px}
+ #survival-setup .run-settings{margin:4px 0 8px}
+}
 .mode-panels{gap:14px;min-width:0}
 .mode-section{display:flex;flex-direction:column;gap:8px;min-width:0;margin:0}
 .controls .mode-title{font-size:21px;letter-spacing:0;font-weight:750}
@@ -480,7 +500,7 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 <section class="panel mode-section" id="survival-controls" aria-labelledby="survival-title">
 <h2 class="mode-title" id="survival-title">Survival</h2>
 <p id="survival-message" role="status"></p>
-<p class="sub" id="survival-intro">3 lives · 5s per move · 60s reserve</p>
+<p class="sub" id="survival-intro">Choose your lives, timers and assist.</p>
 <p class="sub">Solve as many as you can. Partial progress breaks ties.</p>
 <button id="survival-open" class="primary" aria-haspopup="dialog" aria-controls="survival-setup" disabled>Set up survival</button>
 <button class="primary" id="survival-retry" hidden>Retry puzzle load</button>
@@ -490,13 +510,22 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 </aside></div><footer>Based on <a href="https://github.com/TonyCongqianWang/SkyscraperGame">SkyscraperGame</a> · Curated puzzles by <a href="https://github.com/TonyCongqianWang/SkyscraperSolver">SkyscraperSolver</a> · <a href="https://github.com/TonyCongqianWang/SkyscraperGameWeb">GitHub ↗</a></footer></div>
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
 <dialog id="survival-setup" class="survival-dialog" aria-labelledby="setup-title">
-<h2 id="setup-title">Survival</h2>
-<p>Three lives. Each correct height gives you 5 seconds before your 60-second bank drains. A wrong entry or timeout costs a life, refills the bank and changes the board.</p>
+<h2 id="setup-title">Set up survival</h2>
+<p>Each correct height resets the move timer. Extra time comes from your bank. A mistake or timeout costs a life and refills the bank on a new puzzle.</p>
 <label for="survival-level">Difficulty</label><select id="survival-level" autofocus></select>
 <div class="size-range"><label>Min size<select id="min-size"></select></label><label>Max size<select id="max-size"></select></label></div>
-<p><strong id="setup-assist"></strong> · Locked for this run</p>
+<div class="run-settings">
+<label>Lives<input id="run-lives" type="text" inputmode="numeric" pattern="[0-9]+" autocomplete="off" value="3"></label>
+<label>Move (sec)<input id="run-move" type="text" inputmode="numeric" pattern="[0-9]+" autocomplete="off" value="5"></label>
+<label>Bank (sec)<input id="run-bank" type="text" inputmode="numeric" pattern="[0-9]+" autocomplete="off" value="60"></label>
+</div>
+<button id="setup-assist" class="primary" aria-haspopup="dialog" aria-controls="survival-assist"></button>
+<p class="sub">Assist applies to this run only and locks when you start.</p>
 <p id="survival-available" class="sub" role="status"></p>
 <div class="actions"><button id="setup-cancel">Cancel</button><button class="primary" id="survival-start" disabled>Start survival</button></div>
+</dialog>
+<dialog id="survival-assist" class="survival-dialog assist-settings" aria-labelledby="run-assist-title">
+<div class="statistics-head"><h3 id="run-assist-title">Assist settings</h3><button id="run-assist-close" type="button" aria-label="Close assist settings">×</button></div>
 </dialog>
 <dialog id="end-dialog" class="survival-dialog" aria-labelledby="end-title">
 <h2 id="end-title">End this run?</h2>
@@ -731,16 +760,18 @@ function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues
  }
  clues=puzzle.clues.slice();solution=Array.from({length:n},(_,r)=>puzzle.canonical_solution.slice(r*n,(r+1)*n));solutionKnown=true;initial=Array.from({length:n},(_,r)=>puzzle.givens.slice(r*n,(r+1)*n));puzzleSource="curated";validationState="unique";resetBoard();if(!survival)setPuzzleIdentity(puzzle.puzzle_id||null);renderPuzzleSource();
 }
-const MOVE_MS=5000, BANK_MS=60000;
 class SurvivalRun {
- constructor(difficulty,min,max){
+ constructor(difficulty,min,max,{lives=3,moveSeconds=5,bankSeconds=60}={}){
   this.difficulty=difficulty;
   this.min=min;
   this.max=max;
-  this.lives=3;
+  this.maxLives=lives;
+  this.lives=lives;
+  this.moveMs=moveSeconds*1000;
+  this.bankMs=bankSeconds*1000;
   this.solved=0;
   this.partial=0;
-  this.bank=BANK_MS;
+  this.bank=this.bankMs;
   this.correct=0;
   this.empty=0;
   this.playing=false;
@@ -757,20 +788,21 @@ class SurvivalRun {
  }
  remaining(now){
   const elapsed=this.playing?now-this.started:0;
-  return {move:Math.max(0,MOVE_MS-elapsed),bank:Math.max(0,this.bank-Math.max(0,elapsed-MOVE_MS))};
+  return {move:Math.max(0,this.moveMs-elapsed),bank:Math.max(0,this.bank-Math.max(0,elapsed-this.moveMs))};
  }
  get tiebreak(){return this.partial+(this.empty?this.correct/this.empty:0);}
  // Check the deadline on input too, even when background tabs throttle timers.
  advance(now,correct){
   if(!this.playing)return;
-  const {bank}=this.remaining(now);
-  if(!bank||correct===false){
+  const {move,bank}=this.remaining(now);
+  const expired=move===0&&bank===0;
+  if(expired||correct===false){
    this.partial=this.tiebreak;
    this.lives--;
-   this.bank=BANK_MS;
+   this.bank=this.bankMs;
    this.correct=0;
    this.playing=false;
-   return bank?"Wrong height":"Time expired";
+   return expired?"Time expired":"Wrong height";
   }
   if(correct){
    this.bank=bank;
@@ -839,10 +871,10 @@ function showSurvivalClock(run,now){
  const seconds=ms=>(Math.ceil(ms/100)/10).toFixed(1)+"s";
  $("move-time").textContent=run.playing?seconds(move):"—";
  $("bank-time").textContent=run.controller.signal.aborted?"—":seconds(bank);
- $("survival-bar").classList.toggle("urgent",run.playing&&bank<=10000);
+ $("survival-bar").classList.toggle("urgent",run.playing&&move+bank<=10000);
 }
 function showSurvivalScore(run){
- $("lives").textContent=run.lives+" / 3";
+ $("lives").textContent=run.lives+" / "+run.maxLives;
  $("solved-count").textContent=run.solved;
  $("partial-score").textContent=run.tiebreak.toFixed(4);
  showSurvivalClock(run,performance.now());
@@ -946,19 +978,39 @@ async function loadSurvivalBoard(run,reason){
 }
 let survivalBank=null;
 function selectedRun(){
- return new SurvivalRun($("survival-level").value,Number($("min-size").value),Number($("max-size").value));
+ const fields=[$("run-lives"),$("run-move"),$("run-bank")];
+ if(fields.some(field=>!field.value))return null;
+ const [lives,moveSeconds,bankSeconds]=fields.map(field=>Number(field.value));
+ if(!Number.isSafeInteger(lives)||!lives||!Number.isSafeInteger((moveSeconds+bankSeconds)*1000)||!(moveSeconds+bankSeconds))return null;
+ return new SurvivalRun($("survival-level").value,Number($("min-size").value),Number($("max-size").value),
+  {lives,moveSeconds,bankSeconds});
 }
 function updateSurvivalSetup(){
  if(!survivalBank)return;
- const count=new SurvivalSampler(selectedRun(),survivalBank.sizes).total;
+ const run=selectedRun();
+ if(!run){
+  $("survival-start").disabled=true;
+  $("survival-available").textContent="Enter whole numbers with at least one life and one second across both timers.";
+  return;
+ }
+ const count=new SurvivalSampler(run,survivalBank.sizes).total;
  $("survival-start").disabled=!count;
  $("survival-available").textContent=count?count.toLocaleString()+" puzzles available":"No puzzles match. Change difficulty or size range.";
 }
 async function openSurvivalSetup(){
  if(assistSettingsOpen())showAssistSettings(false);
  closePicker();
- $("setup-assist").textContent="Assist: "+assistLabel(assistMode);
- $("survival-setup").showModal();
+ const setup=$("survival-setup");
+ // Keep all edits in the dialog until Start, including changes to the range.
+ const original=Array.from(setup.querySelectorAll("input,select"),field=>[field,field.value]);
+ const discard=()=>{
+  for(const [field,value] of original)field.value=value;
+  setRunAssist(assistMode);
+ };
+ setup.oncancel=discard;
+ $("setup-cancel").onclick=()=>{discard();setup.close();};
+ setRunAssist(assistMode);
+ setup.showModal();
  if(survivalBank)return updateSurvivalSetup();
  $("survival-start").disabled=true;
  $("survival-available").textContent="Checking v3 puzzles…";
@@ -977,6 +1029,7 @@ async function openSurvivalSetup(){
 }
 function startSurvival(){
  const run=selectedRun();
+ if(!run||!survivalBank)return;
  run.sampler=new SurvivalSampler(run,survivalBank.sizes);
  if(!run.sampler.total)return;
  run.controller=new AbortController();
@@ -992,6 +1045,10 @@ function startSurvival(){
  closePicker();
  toggleHelp(false);
  survival=run;
+ // Training is already captured. The temporary choice also applies to Play again.
+ assistMode=$("survival-assist").querySelector("input:checked").value;
+ autoDomains=assistMode==="full";
+ pencilMode=false;
  prioritizeMode("survival");
  $("training-controls").disabled=true;
  $("survival-open").hidden=$("survival-intro").hidden=true;
@@ -1014,7 +1071,18 @@ function prioritizeMode(mode){
  sidebar.prepend(section);
  try{localStorage.setItem(modePreference,mode);}catch{/* Storage is optional. */}
 }
+function setRunAssist(mode){
+ $("survival-assist").querySelector('input[value="'+mode+'"]').checked=true;
+ $("setup-assist").textContent="Assist: "+assistLabel(mode);
+}
 function setupSurvival(){
+ // Reuse the Training selector with a separate radio group and no dead-end switch.
+ const modes=$("assist-dialog").querySelector(".mp-mode").cloneNode(true);
+ for(const radio of modes.querySelectorAll("input"))radio.name="run-assist";
+ $("survival-assist").append(modes);
+ modes.onchange=event=>setRunAssist(event.target.value);
+ $("setup-assist").onclick=()=>$("survival-assist").showModal();
+ $("run-assist-close").onclick=()=>$("survival-assist").close();
  try{
   if(localStorage.getItem(modePreference)==="survival")prioritizeMode("survival");
  }catch{/* Default to Training when storage is unavailable. */}
@@ -1034,7 +1102,15 @@ function setupSurvival(){
  }
  $("max-size").value="9";
  $("survival-open").onclick=openSurvivalSetup;
- $("setup-cancel").onclick=()=>$("survival-setup").close();
+ for(const field of $("survival-setup").querySelectorAll(".run-settings input")){
+  field.oninput=()=>{
+   const before=field.value.slice(0,field.selectionStart);
+   field.value=field.value.replace(/[^0-9]/g,"");
+   const caret=before.replace(/[^0-9]/g,"").length;
+   field.setSelectionRange(caret,caret);
+   updateSurvivalSetup();
+  };
+ }
  $("survival-setup").onchange=updateSurvivalSetup;
  $("survival-end").onclick=()=>{
   closePicker();
@@ -1065,6 +1141,7 @@ function setupSurvival(){
   $("board").classList.remove("concealed");
   $("retry").disabled=false;
   restorePuzzle(run.saved);
+  setRunAssist(assistMode);
  };
 }
 

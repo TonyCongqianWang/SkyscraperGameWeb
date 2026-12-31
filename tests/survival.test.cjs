@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const vm=require("node:vm");
 const html=fs.readFileSync(require("node:path").join(__dirname,"../index.html"),"utf8");
-const source=html.slice(html.indexOf("const MOVE_MS="),html.indexOf("function showSurvivalClock"));
+const source=html.slice(html.indexOf("class SurvivalRun"),html.indexOf("function showSurvivalClock"));
 const SurvivalRun=vm.runInNewContext(source+"\nSurvivalRun");
 
 test("only populated sizes in the inclusive difficulty range are eligible",()=>{
@@ -89,4 +89,28 @@ test("every eligible record has one ticket including across unequal size shards"
  large.peek();
  assert.equal(large.queue.length,100);
  assert.ok(large.swaps.size<=100);
+});
+
+test("custom move and reserve durations survive solves and reset on a loss",()=>{
+ const run=new SurvivalRun("easy_1",4,9,{lives:2,moveSeconds:3,bankSeconds:8});
+ run.begin(1,0);
+ assert.equal(run.advance(5000,true),"Puzzle solved");
+ assert.equal(run.bank,6000);
+ run.begin(3,10000);
+ assert.equal(run.remaining(18999).bank,1);
+ assert.equal(run.advance(19000),"Time expired");
+ assert.equal(run.lives,1);
+ assert.equal(run.bank,8000);
+});
+
+test("either timer can be zero without losing a life at the start",()=>{
+ for(const moveSeconds of [0,5]){
+  const run=new SurvivalRun("easy_1",4,9,{lives:1,moveSeconds,bankSeconds:5-moveSeconds});
+  run.begin(2,0);
+  assert.equal(run.advance(2000,true),undefined);
+  const deadline=moveSeconds?7000:5000;
+  assert.equal(run.advance(deadline-1),undefined);
+  assert.equal(run.advance(deadline),"Time expired");
+  assert.equal(run.lives,0);
+ }
 });

@@ -35,9 +35,11 @@ If curated loading fails, the current board remains playable and locally generat
 
 Select **Set up survival** to choose any of the 50 v3 difficulties. The optional grid range defaults to 4–9 and includes both limits. Choose the same size twice for one size. The dialog shows how many puzzles match and keeps these choices separate from Training mode.
 
-Your current Off, Light or Full Assist settings stay in effect and are locked for the run. Play starts with three lives after the first board loads and counts down from three. Loading and the countdown are free. **Play again** starts a fresh run with the same settings.
+The setup starts with your training assist mode. Choose **Change** to select Off, Light or Full for survival only. Assist locks when the run starts. Cancel or Escape from setup discards all edits. Returning to training restores the original assist settings.
 
-Each move gets five seconds before the 60-second reserve starts draining. Correct heights lock in place and restart the five seconds. Spare seconds do not accumulate. Pencil notes leave the clock alone. Once Assist accepts a pen entry, it must match the canonical solution. A mismatch or timeout costs one life and starts a fresh board with a full reserve if you have lives left. Solving a board carries your remaining reserve forward.
+Enter lives, seconds per move and bank seconds using digits only. Defaults are 3 lives, 5 seconds per move and a 60-second bank. You need at least one life. Set either timer to zero to use the other timer alone. **Play again** reuses the run settings. The first board counts down from three after loading. Loading and countdown time are free.
+
+Correct heights lock in place and restart the move timer. Spare seconds do not accumulate. Extra time drains the bank. Pencil notes leave the clock alone. Once assist accepts a pen entry, it must match the canonical solution. A mismatch or timeout costs one life and starts a fresh board with a full bank if you have lives left. Solving a board carries your remaining bank forward.
 
 **End run** asks for confirmation while the clock keeps running. Ending voluntarily counts progress on your current board without taking another life. **Return to training mode** restores your previous board, notes, undo and redo history, statistics and settings.
 

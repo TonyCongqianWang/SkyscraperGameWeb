@@ -321,3 +321,85 @@ test("survival setup and start share the training action colors",async t=>{
  assert.ok(await start.isDisabled());
  assert.notDeepEqual(await style("#survival-start"),normal);
 });
+
+test("temporary assist and run edits are discarded on Cancel or Escape",async t=>{
+ const p=await game(t,true);
+ await p.setViewportSize({width:320,height:568});
+ await p.locator(".cell").first().tap();
+ await p.tap("#pad button:first-child");
+ const state=()=>p.evaluate(()=>JSON.stringify([grid,selected,assistMode,autoDomains,deadEndDetection,
+  history,redoHistory,stats,localStorage.getItem(modePreference),requests]));
+ const before=await state();
+ for(const cancel of ["button","Escape"]){
+  await p.tap("#survival-open");
+  assert.equal(await p.inputValue("#run-lives"),"3");
+  assert.equal(await p.inputValue("#run-move"),"5");
+  assert.equal(await p.inputValue("#run-bank"),"60");
+  assert.equal(await p.inputValue("#max-size"),"9");
+  assert.equal(await p.innerText("#setup-assist"),"Assist: Light");
+  assert.ok(await p.evaluate(()=>$("survival-start").getBoundingClientRect().bottom<=innerHeight));
+  await p.selectOption("#max-size","4");
+  await p.fill("#run-bank","7");
+  await p.tap("#setup-assist");
+  assert.ok(await p.isVisible("#survival-setup"));
+  const dialog=p.locator("#survival-assist");
+  assert.ok(await dialog.isVisible());
+  assert.equal(await dialog.getByRole("switch").count(),0);
+  await dialog.getByRole("radio",{name:"Off"}).check();
+  await p.tap("#run-assist-close");
+  assert.equal(await p.innerText("#setup-assist"),"Assist: Off");
+  assert.equal(await state(),before);
+  if(cancel==="button")await p.tap("#setup-cancel");
+  else await p.keyboard.press("Escape");
+  assert.ok(await p.isHidden("#survival-setup"));
+  assert.equal(await p.inputValue("#run-bank"),"60");
+  assert.equal(await state(),before);
+ }
+});
+
+test("digits-only settings and a separate assist choice apply to the run and replay",async t=>{
+ const p=await game(t);
+ await p.click("#survival-open");
+ for(const id of ["run-lives","run-move","run-bank"]){
+  assert.equal(await p.getAttribute("#"+id,"type"),"text");
+  assert.equal(await p.getAttribute("#"+id,"inputmode"),"numeric");
+  await p.fill("#"+id,"");
+  assert.ok(await p.isDisabled("#survival-start"));
+  await p.fill("#"+id,"x-2.3e");
+  assert.equal(await p.inputValue("#"+id),"23");
+ }
+ await p.fill("#run-lives","0");
+ assert.ok(await p.isDisabled("#survival-start"));
+ await p.fill("#run-lives","2");
+ await p.fill("#run-move","0");
+ await p.fill("#run-bank","0");
+ assert.ok(await p.isDisabled("#survival-start"));
+ await p.fill("#run-move","2");
+ assert.ok(await p.isEnabled("#survival-start"));
+ await p.fill("#run-bank","8");
+ await p.click("#setup-assist");
+ await p.locator("#survival-assist").getByRole("radio",{name:"Full"}).check();
+ await p.keyboard.press("Escape");
+ assert.ok(await p.isVisible("#survival-setup"));
+ await p.click("#survival-start");
+ for(let i=0;i<2;i++){
+  await p.clock.fastForward(3000);
+  assert.equal(await p.innerText("#domains"),"Assist: Full");
+  assert.ok(await p.isHidden("#pencil"));
+  assert.equal(await p.innerText("#lives"),"2 / 2");
+  assert.equal(await p.innerText("#move-time"),"2.0s");
+  assert.equal(await p.innerText("#bank-time"),"8.0s");
+  await p.clock.fastForward(3500);
+  assert.equal(await p.innerText("#bank-time"),"6.5s");
+  await p.clock.fastForward(6500);
+  assert.equal(await p.innerText("#lives"),"1 / 2");
+  assert.equal(await p.innerText("#bank-time"),"8.0s");
+  await end(p);
+  if(i===0)await p.click("#survival-again");
+ }
+ await p.click("#survival-exit");
+ assert.equal(await p.innerText("#domains"),"Assist: Light");
+ assert.ok(await p.isVisible("#pencil"));
+ await p.click("#survival-open");
+ assert.equal(await p.innerText("#setup-assist"),"Assist: Light");
+});
