@@ -1,4 +1,4 @@
-import {readFile, mkdir, writeFile, rm} from "node:fs/promises";
+import {copyFile, readFile, mkdir, writeFile, rm} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {stageSolver} from "../stage-solver.mjs";
 
@@ -29,14 +29,14 @@ const patch = (marker, replacement) => {
   multiplayer = replaceOnce(multiplayer, marker, replacement);
 };
 const body = '<body><div class="wrap">';
-patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Singleplayer</a></nav>');
+patch(body, body + '<nav class="mp-nav" aria-label="Game modes"><strong>Skyscrapers</strong><a href="./">Play offline singleplayer</a></nav>');
 patch("</style>", () => css + "\n</style>");
 patch('</dl></section><section id="help-popup"', '</dl><button id="mp-next-puzzle" class="primary" type="button" hidden>Next puzzle</button><p id="mp-finish-place" hidden></p></section><section id="help-popup"');
 // Group the first three controls and keep a fixed-size history slot for review/navigation.
-patch("<div class=\"pad\" id=\"pad\"></div><div class=\"actions\"><div class=\"history-actions\"><button id=\"undo\" disabled>Undo (<strong>u</strong>)</button><button id=\"redo\" disabled>Redo (<strong>r</strong>)</button></div><button id=\"pencil\" aria-pressed=\"false\">Use Pencil (<strong>t</strong>)</button><button id=\"show-solution\">Show solution</button><button id=\"stats-toggle\" aria-controls=\"statistics\" aria-expanded=\"false\">Statistics</button><button id=\"domains\" aria-haspopup=\"dialog\" aria-controls=\"assist-dialog\" aria-expanded=\"false\" disabled>Assist: Light</button></div>",
-  "<div class=\"pad\" id=\"pad\"></div><div class=\"actions\"><div class=\"mp-main-actions\"><div class=\"mp-history-slot\"><div id=\"mp-history\" class=\"history-actions\"><button id=\"undo\" disabled>Undo (<strong>u</strong>)</button><button id=\"redo\" disabled>Redo (<strong>r</strong>)</button></div><div id=\"mp-browse\" class=\"history-actions\" hidden><button id=\"mp-previous-puzzle\" type=\"button\">Previous</button><button id=\"mp-browse-next\" type=\"button\">Next</button></div><button id=\"show-solution\" hidden>Show solution</button></div><button id=\"pencil\" aria-pressed=\"false\">Use Pencil (<strong>t</strong>)</button></div><div class=\"mp-extra-actions\"><div class=\"mp-hint-actions\"><button id=\"mp-reveal\" type=\"button\" disabled>Reveal (0)</button><button id=\"mp-check\" type=\"button\" disabled>Check (0)</button></div><button id=\"stats-toggle\" aria-controls=\"statistics\" aria-expanded=\"false\">Statistics</button></div><button id=\"domains\" aria-haspopup=\"dialog\" aria-controls=\"assist-dialog\" aria-expanded=\"false\" disabled>Assist: Light</button></div>");
+patch("<div class=\"pad\" id=\"pad\"></div><div class=\"actions\"><div class=\"history-actions\"><button id=\"undo\" disabled>Undo (<strong>u</strong>)</button><button id=\"redo\" disabled>Redo (<strong>r</strong>)</button></div><button id=\"pencil\" aria-pressed=\"false\">Use pencil (<strong>t</strong>)</button><button id=\"show-solution\">Show solution</button><button id=\"stats-toggle\" aria-controls=\"statistics\" aria-expanded=\"false\">Statistics</button><button id=\"domains\" aria-haspopup=\"dialog\" aria-controls=\"assist-dialog\" aria-expanded=\"false\" disabled>Assist: Light</button></div>",
+  "<div class=\"pad\" id=\"pad\"></div><div class=\"actions\"><div class=\"mp-main-actions\"><div class=\"mp-history-slot\"><div id=\"mp-history\" class=\"history-actions\"><button id=\"undo\" disabled>Undo (<strong>u</strong>)</button><button id=\"redo\" disabled>Redo (<strong>r</strong>)</button></div><div id=\"mp-browse\" class=\"history-actions\" hidden><button id=\"mp-previous-puzzle\" type=\"button\">Previous</button><button id=\"mp-browse-next\" type=\"button\">Next</button></div><button id=\"show-solution\" hidden>Show solution</button></div><button id=\"pencil\" aria-pressed=\"false\">Use pencil (<strong>t</strong>)</button></div><div class=\"mp-extra-actions\"><div class=\"mp-hint-actions\"><button id=\"mp-reveal\" type=\"button\" disabled>Reveal (0)</button><button id=\"mp-check\" type=\"button\" disabled>Check (0)</button></div><button id=\"stats-toggle\" aria-controls=\"statistics\" aria-expanded=\"false\">Statistics</button></div><button id=\"domains\" aria-haspopup=\"dialog\" aria-controls=\"assist-dialog\" aria-expanded=\"false\" disabled>Assist: Light</button></div>");
 patch('<main class="panel game-panel">', '<main class="panel game-panel" id="mp-game" hidden>');
-patch('<aside class="panel controls">', '<aside class="panel controls" id="mp-original" hidden inert>');
+patch('<aside class="controls mode-panels">', '<aside class="controls mode-panels" id="mp-original" hidden inert>');
 patch("</aside></div><footer>", () => "</aside>" + lobby + "</div><footer>");
 
 // Keep the multiplayer document on its own puzzle lifecycle. The generator and
@@ -56,8 +56,8 @@ patch('$("stat-domains").textContent=assistLabel(stats.domainAssist);',
   '$("stat-checks").textContent=mpHintUses("check");');
 
 // Both documents use the same assist, input, history, and feedback engine.
-patch("function gameCanPlay(){return !assistSettingsOpen();}", "function gameCanPlay(){return mpCanPlay();}");
-patch("function canShowSolution(){return solutionKnown;}", "function canShowSolution(){return mpCanReviewSolution();}");
+patch("function gameCanPlay(){return !assistSettingsOpen()&&(!survival||survival.playing);}", "function gameCanPlay(){return mpCanPlay();}");
+patch("function canShowSolution(){return solutionKnown&&!survival;}", "function canShowSolution(){return mpCanReviewSolution();}");
 patch('function refreshInput(){', 'function refreshInput(){mpRenderHints();');
 patch('function render(preserveFocus = true) {',
   'function render(preserveFocus = true) {mpRenderHints();');
@@ -65,13 +65,14 @@ patch('$("show-solution").disabled=settingsOpen||!$("statistics").hidden||!canSh
 patch('function showStatistics(show){', 'function showStatistics(show){if(!show&&mpShouldAdvance()){mpAdvance();return;}');
 patch('$("domains").onclick=()=>{', '$("domains").onclick=()=>{return;');
 const nicknameData = JSON.stringify(nicknames).replaceAll("<", "\\u003c");
-patch("updateAvailability();beginStartup();", () => `const mpNicknames=${nicknameData};\n${client}\nmpStartup();`);
+patch("setupSurvival();updateAvailability();beginStartup();", () => `const mpNicknames=${nicknameData};\n${client}\nmpStartup();`);
 
 const landing = replaceOnce(original, body,
   body + '<nav style="padding:8px 0"><a href="./multiplayer.html">Play multiplayer →</a></nav>');
 await rm(dist, {recursive: true, force: true});
 await mkdir(dist, {recursive: true});
 await Promise.all([
+  copyFile(new URL("../favicon.svg", dir), new URL("favicon.svg", dist)),
   writeFile(new URL("index.html", dist), landing),
   writeFile(new URL("multiplayer.html", dist), multiplayer)
 ]);

@@ -49,7 +49,7 @@ test("solution viewing preserves assignment history, redo, selection and undo co
   ].join('\n');
   const context=vm.createContext({structuredClone});
   vm.runInContext(`
-    let n=2,grid=[[0,0],[0,0]],solution=[[1,2],[2,1]],solutionKnown=true,history=[],redoHistory=[],moves=[],
+    let survival=null,n=2,grid=[[0,0],[0,0]],solution=[[1,2],[2,1]],solutionKnown=true,history=[],redoHistory=[],moves=[],
       invalidCandidates=new Map(),wrongAssignments=new Map(),checked=new Set([1]),lastMove=-1,selected=0,
       isInfeasible=false,diagnostics={empty:[],clues:[],missing:[]},assistMode="off",
       stats={frozen:false,undos:0,solutionPeeked:false},mpCooldown=null;

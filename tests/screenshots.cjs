@@ -54,14 +54,18 @@ fs.mkdirSync(output, { recursive: true });
         const board = document.querySelector('#board').getBoundingClientRect();
         const stats = document.querySelector('#statistics').getBoundingClientRect();
         const game = document.querySelector('.game-panel').getBoundingClientRect();
-        const sidebar = document.querySelector('.controls').getBoundingClientRect();
+        const panels = [...document.querySelectorAll('.mode-panels > .panel')];
+        const [first, last] = panels.map(panel => panel.getBoundingClientRect());
+        const divider = getComputedStyle(document.querySelector('#training-controls h3'));
         const center = r => ({x:(r.left+r.right)/2,y:(r.top+r.bottom)/2});
         const buttons = [...document.querySelectorAll('.actions button')];
         return {
           centerErrorX:Math.abs(center(board).x-center(stats).x),
           centerErrorY:Math.abs(center(board).y-center(stats).y),
           locked:buttons.slice(0,4).every(b=>b.disabled) && [...document.querySelectorAll('#pad button,#board button')].every(b=>b.disabled),
-          panelBottomDelta:Math.abs(game.bottom-sidebar.bottom),
+          panelBottomDelta:Math.abs(game.bottom-last.bottom),
+          splitModes:first.bottom < last.top && panels.every(panel => parseFloat(getComputedStyle(panel).borderRadius)>0),
+          hasDivider:parseFloat(divider.borderTopWidth)>0,
           buttonRows:[...new Set(buttons.map(b=>Math.round(b.getBoundingClientRect().top)))].map(y=>buttons.filter(b=>Math.abs(b.getBoundingClientRect().top-y)<2).length),
         };
       });
@@ -70,6 +74,8 @@ fs.mkdirSync(output, { recursive: true });
         failures.push(name + ': statistics overlay not centered on board (' +
           overlay.centerErrorX.toFixed(1) + ', ' + overlay.centerErrorY.toFixed(1) + 'px)');
       if (!overlay.locked) failures.push(name + ': gameplay remains interactive while statistics is open');
+      if (!overlay.splitModes || !overlay.hasDivider)
+        failures.push(name + ': expected separate mode panels and a divider above import/export');
       if (!stacked && overlay.panelBottomDelta > 2)
         failures.push(name + ': outer panel bottoms differ by ' + overlay.panelBottomDelta.toFixed(1) + 'px');
       if (overlay.buttonRows.length===2 && overlay.buttonRows[1]===1 && overlay.buttonRows[0]===4)
@@ -80,7 +86,7 @@ fs.mkdirSync(output, { recursive: true });
         failures.push(name + ': board remains locked after hiding statistics');
       if (!(await page.locator('#undo').isDisabled()))
         failures.push(name + ': Undo is enabled without an assignment to undo');
-      const assist = page.getByRole('dialog', {name:'Assist Settings'});
+      const assist = page.getByRole('dialog', {name:'Assist settings'});
       const assistToggle = page.locator('#domains');
       await assistToggle.click();
       const assistLayout = await assist.evaluate(panel => {
@@ -95,16 +101,16 @@ fs.mkdirSync(output, { recursive: true });
         };
       });
       if (assistLayout.centerError > 2 || assistLayout.rowDifference > 1)
-        failures.push(name + ': Assist Settings is off-center or its rows are uneven');
+        failures.push(name + ': Assist settings is off-center or its rows are uneven');
       if (!assistLayout.locked || !(await page.locator('#load').isEnabled()))
-        failures.push(name + ': Assist Settings should lock the board and leave puzzle loading enabled');
+        failures.push(name + ': Assist settings should lock the board and leave puzzle loading enabled');
       await page.screenshot({path: path.join(output, name + '-assist.png'), fullPage:true});
       if (name === 'desktop-1440x900') {
         await page.evaluate(() => {
-          $('difficulty').value='2';
-          metadata={sizes:{5:{medium:1}}};
+          $('difficulty').value='10';
+          metadata={sizes:{5:{medium_1:1}}};
           curatedApi=Promise.resolve({getRandomPuzzle:async()=>({
-            size:5,difficulty:'medium',puzzle_id:'v2:5:medium:assist-check',
+            size:5,difficulty:'medium_1',puzzle_id:'v3:5:medium_1:assist-check',
             clues:Array(20).fill(0),givens:Array(25).fill(0),
             canonical_solution:[1,2,3,4,5,2,3,4,5,1,3,4,5,1,2,4,5,1,2,3,5,1,2,3,4]
           })});
@@ -113,7 +119,7 @@ fs.mkdirSync(output, { recursive: true });
         await page.locator('#new').click();
         await page.locator('#puzzle-id').filter({hasText:'assist-check'}).waitFor();
         if (!(await assist.isVisible()) || !(await boardCell.isDisabled()))
-          failures.push(name + ': loading a new puzzle closed Assist Settings or unlocked the board');
+          failures.push(name + ': loading a new puzzle closed Assist settings or unlocked the board');
         await assist.getByRole('radio', {name:'Off'}).check();
         await assist.getByRole('switch', {name:'Dead-end detection'}).click();
         if (await assist.getByRole('switch').getAttribute('aria-checked') !== 'false')

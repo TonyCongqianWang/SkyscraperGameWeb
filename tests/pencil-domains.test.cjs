@@ -97,12 +97,12 @@ test('the complete inline script remains valid JavaScript', () => {
 });
 
 // Legacy source assertions should not depend on keyboard-handler whitespace.
-const keyboardSource = sourceBetween('let pencilKeyDownAt = null', '\nupdateAvailability();beginStartup();')
+const keyboardSource = sourceBetween('let pencilKeyDownAt = null', '\nsetupSurvival();')
   .replace(/\s+/g, '');
 
 test('T shortcut is highlighted and routes through the existing mode toggle', () => {
-  assert.match(html, /Use Pencil \(<strong>t<\/strong>\)/);
-  assert.match(script, /pencil"\)\.replaceChildren\(document\.createTextNode\(pencilMode\?"Use Pen \(":"Use Pencil \("/);
+  assert.match(html, /Use pencil \(<strong>t<\/strong>\)/);
+  assert.match(script, /pencil"\)\.replaceChildren\(document\.createTextNode\(pencilMode\?"Use pen \(":"Use pencil \("/);
   assert.match(keyboardSource, /e\.key\.toLowerCase\(\)==="t"&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey/);
   assert.match(keyboardSource, /if\(!\$\("pencil"\)\.disabled\)\{e\.preventDefault\(\);if\(pencilKeyDownAt===null\)/);
   assert.match(keyboardSource, /pencilKeyDownAt=performance\.now\(\);pencilKeyOriginalMode=pencilMode;\$\("pencil"\)\.click\(\)/);
@@ -171,7 +171,7 @@ test('arrow navigation moves from virtual top-left and clamps edges', () => {
 });
 
 test('plus and minus are aliases for existing history keyboard handlers', () => {
-  const helper=sourceBetween('document.addEventListener("keydown", e => {', '\nupdateAvailability();beginStartup();');
+  const helper=sourceBetween('document.addEventListener("keydown", e => {', '\nsetupSurvival();');
   const context=vm.createContext({});
   vm.runInContext(`
     let editorActive=false,pendingUndo=null,now=0,undos=0,redos=0,arrows=0,locked=false,assistMode="light",n=4;
