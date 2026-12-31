@@ -467,3 +467,119 @@ test("survival assist dismissals keep the last saved setup choice",async t=>{
  await p.tap("#survival-exit");
  assert.equal(await p.innerText("#domains"),"Assist: Light");
 });
+
+test("ending before reveal keeps both Training and replay puzzles concealed",async t=>{
+ const p=await game(t);
+ const original=await p.innerText("#board");
+ await p.evaluate(()=>window.delayLoad=true);
+ await start(p,"Light");
+ await end(p);
+ assert.ok(await p.isHidden("#board"));
+ await p.evaluate(()=>window.delayLoad=false);
+ await p.click("#survival-again");
+ await p.locator("#countdown").waitFor();
+ await end(p);
+ await p.evaluate(()=>releaseLoad());
+ await p.clock.fastForward(70000);
+ assert.ok(await p.isHidden("#board"));
+ assert.ok(await p.isHidden("#countdown"));
+ await p.click("#survival-exit");
+ assert.ok(await p.isVisible("#board"));
+ assert.equal(await p.innerText("#board"),original);
+});
+
+test("confirmation reconciles a throttled clock exactly once without fetching",async t=>{
+ const p=await game(t);
+ await start(p,"Off");
+ for(const elapsed of [64999,65000]){
+  await p.clock.fastForward(3000);
+  await p.locator(".cell").first().click();
+  await p.keyboard.press("1");
+  await p.click("#survival-end");
+  await p.evaluate(()=>clearInterval(survival.timer));
+  await p.clock.fastForward(elapsed);
+  await p.click("#end-confirm");
+  assert.equal(await p.innerText("#partial-score"),"0.1250");
+  assert.equal(await p.innerText("#lives"),elapsed===65000?"2 / 3":"3 / 3");
+  assert.equal(await p.evaluate(()=>requests.length),elapsed===65000?2:1);
+  if(elapsed<65000)await p.click("#survival-again");
+ }
+});
+
+test("held shortcuts cannot alter Training or the next Survival board",async t=>{
+ const p=await game(t);
+ await p.keyboard.down("u");
+ await p.keyboard.down("t");
+ await p.click("#survival-open");
+ await p.click("#survival-start");
+ assert.deepEqual(await p.evaluate(()=>[survival.saved.pencilMode,pendingUndo,pencilKeyDownAt]),[false,null,null]);
+ await p.clock.fastForward(3000);
+ await p.keyboard.down("t"); // auto-repeat from Training
+ await p.keyboard.up("t");
+ await p.keyboard.up("u");
+ assert.equal(await p.evaluate(()=>pencilMode),false);
+ await p.click("#pencil");
+ await p.keyboard.down("t");
+ await p.clock.fastForward(65000);
+ await p.keyboard.up("t");
+ assert.deepEqual(await p.evaluate(()=>[survival.lives,pencilMode]),[2,false]);
+ await end(p);
+ await p.click("#survival-exit");
+ assert.equal(await p.evaluate(()=>pencilMode),false);
+});
+
+test("bad metadata and inconsistent solutions cannot start the clock or consume a ticket",async t=>{
+ const p=await game(t);
+ await p.evaluate(async()=>{
+  const api=await getApi();
+  let badMetadata=true;
+  curatedApi=Promise.resolve({...api,
+   async getMetadata(version){
+    if(badMetadata){badMetadata=false;return {sizes:null}}
+    return api.getMetadata(version);
+   },
+   async getPuzzleByIndex(options){
+    const puzzle=await api.getPuzzleByIndex(options);
+    if(requests.length===1)puzzle.givens[0]=2;
+    if(requests.length===2)puzzle.canonical_solution[0]=2;
+    if(requests.length===3)puzzle.clues[0]=1;
+    return puzzle;
+   }
+  });
+ });
+ await p.click("#survival-open");
+ await p.selectOption("#max-size","5");
+ assert.ok(await p.isDisabled("#survival-start"));
+ await p.keyboard.press("Escape");
+ await start(p,"Light");
+ for(let i=0;i<3;i++){
+  await p.locator("#survival-retry").waitFor();
+  await p.clock.fastForward(70000);
+  assert.ok(await p.isHidden("#board"));
+  assert.equal(await p.innerText("#lives"),"3 / 3");
+  await p.click("#survival-retry");
+ }
+ await p.locator("#countdown").waitFor();
+ assert.equal(await p.evaluate(()=>new Set(requests.map(r=>r.index)).size),1);
+});
+
+test("late clipboard results and initial render cost stay outside gameplay",async t=>{
+ const p=await game(t);
+ await p.evaluate(()=>{
+  Object.defineProperty(navigator,"clipboard",{value:{writeText:()=>new Promise(resolve=>window.finishCopy=resolve)}});
+  const now=performance.now.bind(performance),draw=render;
+  let cost=0;
+  performance.now=()=>now()+cost;
+  render=(...args)=>{
+   draw(...args);
+   if(survival?.playing&&$("board").classList.contains("concealed"))cost+=1500;
+  };
+ });
+ await p.click("#copy");
+ await start(p,"Light");
+ await p.clock.fastForward(3000);
+ assert.equal(await p.evaluate(()=>performance.now()-survival.started),0);
+ const status=await p.innerText("#status");
+ await p.evaluate(()=>finishCopy());
+ assert.equal(await p.innerText("#status"),status);
+});

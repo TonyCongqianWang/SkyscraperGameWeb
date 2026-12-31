@@ -758,9 +758,13 @@ function startLocal(preserveUrl=false){
  clues=computeClues(generated).map(v=>Math.random()<p?v:0);initial=generated.map(row=>row.map(v=>Math.random()<f?v:0));
  solution=[];solutionKnown=false;resetBoard();setPuzzleIdentity(null,{preserveUrl});checkPuzzleSolution("local");
 }
-function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues.length!==4*size||!Array.isArray(puzzle.givens)||puzzle.givens.length!==size*size||!Array.isArray(puzzle.canonical_solution)||puzzle.canonical_solution.length!==size*size)throw Error("Invalid puzzle dimensions");
+function applyCurated(puzzle,size){
+ if(!Number.isInteger(size)||size<4||size>9||puzzle.size!==size)throw Error("Invalid puzzle size");
+ if(!Array.isArray(puzzle.clues)||puzzle.clues.length!==4*size||!Array.isArray(puzzle.givens)||puzzle.givens.length!==size*size||!Array.isArray(puzzle.canonical_solution)||puzzle.canonical_solution.length!==size*size)throw Error("Invalid puzzle dimensions");
  const valid=(values)=>values.every(v=>Number.isInteger(v)&&v>=0&&v<=size);
  if(!valid(puzzle.clues)||!valid(puzzle.givens)||!puzzle.canonical_solution.every(v=>Number.isInteger(v)&&v>=1&&v<=size))throw Error("Invalid puzzle values");
+ const answer=Array.from({length:size},(_,r)=>puzzle.canonical_solution.slice(r*size,(r+1)*size));
+ if(puzzle.givens.some((v,i)=>v&&v!==puzzle.canonical_solution[i])||!isSolved(answer,puzzle.clues))throw Error("Invalid puzzle solution");
  cancelPuzzleCheck();
  n=size;
  if(!survival){
@@ -768,7 +772,7 @@ function applyCurated(puzzle,size){if(!Array.isArray(puzzle.clues)||puzzle.clues
   const levelIndex=bankLevels.findIndex(([key])=>key===puzzle.difficulty);
   if(levelIndex>=0)$("difficulty").value=String(levelIndex);
  }
- clues=puzzle.clues.slice();solution=Array.from({length:n},(_,r)=>puzzle.canonical_solution.slice(r*n,(r+1)*n));solutionKnown=true;initial=Array.from({length:n},(_,r)=>puzzle.givens.slice(r*n,(r+1)*n));puzzleSource="curated";validationState="unique";resetBoard();if(!survival)setPuzzleIdentity(puzzle.puzzle_id||null);renderPuzzleSource();
+ clues=puzzle.clues.slice();solution=answer;solutionKnown=true;initial=Array.from({length:n},(_,r)=>puzzle.givens.slice(r*n,(r+1)*n));puzzleSource="curated";validationState="unique";resetBoard();if(!survival)setPuzzleIdentity(puzzle.puzzle_id||null);renderPuzzleSource();
 }
 class SurvivalRun {
  constructor(difficulty,min,max,{lives=3,moveSeconds=5,bankSeconds=60}={}){
@@ -788,7 +792,8 @@ class SurvivalRun {
  }
  matchingSizes(sizes){
   return Object.keys(sizes).map(Number).filter(size=>
-   size>=this.min&&size<=this.max&&sizes[size][this.difficulty]>0);
+   Number.isInteger(size)&&size>=this.min&&size<=this.max&&
+   Number.isSafeInteger(sizes[size]?.[this.difficulty])&&sizes[size][this.difficulty]>0);
  }
  begin(empty,now){
   this.empty=empty;
@@ -836,7 +841,6 @@ class SurvivalSampler {
   this.shards=run.matchingSizes(sizes).map(size=>{
    const start=this.total;
    const count=sizes[size][run.difficulty];
-   if(!Number.isSafeInteger(count))throw Error("Invalid puzzle count");
    this.total+=count;
    return {size,start,end:this.total};
   });
@@ -902,6 +906,8 @@ function enterSurvivalHeight(r,c,value){
 }
 function finishSurvivalBoard(run,result){
  clearInterval(run.timer);
+ clearCooldown();
+ pencilKeyDownAt=null;
  closePicker();
  if(!run.lives)return endSurvival(run,result);
  render();
@@ -925,17 +931,18 @@ function endSurvival(run,result){
  $("survival-end").hidden=$("survival-retry").hidden=true;
  $("survival-again").hidden=$("survival-exit").hidden=false;
  $("survival-title").textContent="Survival · Game over";
- $("board").classList.remove("concealed");
  $("survival-message").textContent=result+". Final score — "+run.solved+" solved · "+run.tiebreak.toFixed(4)+" partial.";
  setStatus("Game over · "+$("survival-message").textContent);
  showSurvivalScore(run);
  render(false);
 }
 function beginSurvivalBoard(run,empty,reason){
- run.begin(empty,performance.now());
+ // Enable the controls while rendering, then start the clock at reveal.
+ run.begin(empty);
  render(false);
  $("board").classList.remove("concealed");
  $("countdown").hidden=true;
+ run.started=performance.now();
  showSurvivalScore(run);
  $("survival-message").textContent=reason+". "+n+" × "+n+" · "+$("survival-level").selectedOptions[0].text;
  setStatus(reason+". Select an empty square.");
@@ -1008,6 +1015,8 @@ function updateSurvivalSetup(){
  $("survival-available").textContent=count?count.toLocaleString()+" puzzles available":"No puzzles match. Change difficulty or size range.";
 }
 async function openSurvivalSetup(){
+ pendingUndo=null;
+ finishPencilKey(true);
  if(assistSettingsOpen())showAssistSettings(false);
  closePicker();
  const setup=$("survival-setup");
@@ -1017,6 +1026,8 @@ async function openSurvivalSetup(){
   for(const [field,value] of original)field.value=value;
   setRunAssist(assistMode);
  };
+ // A closed and reopened dialog may still have an older metadata request.
+ const currentSetup=()=>setup.open&&setup.oncancel===discard;
  setup.oncancel=discard;
  $("setup-cancel").onclick=()=>{discard();setup.close();};
  setRunAssist(assistMode);
@@ -1026,14 +1037,18 @@ async function openSurvivalSetup(){
  $("survival-available").textContent="Checking v3 puzzles…";
  try{
   const api=await withTimeout(getApi(),10000);
+  if(!currentSetup())return;
   if(typeof api.getPuzzleByIndex!=="function"){
    $("survival-available").textContent="Survival needs the updated puzzle service. Reload later to try again.";
    return;
   }
   const {sizes}=await withTimeout(api.getMetadata("v3"),10000);
+  if(!currentSetup())return;
+  if(!sizes||typeof sizes!=="object")throw Error("Invalid puzzle metadata");
   survivalBank={api,sizes};
   updateSurvivalSetup();
  }catch{
+  if(!currentSetup())return;
   $("survival-available").textContent="Could not load v3 puzzles. Reopen survival to retry.";
  }
 }
@@ -1135,7 +1150,7 @@ function setupSurvival(){
   $("end-dialog").showModal();
  };
  $("end-cancel").onclick=()=>$("end-dialog").close();
- $("end-confirm").onclick=()=>endSurvival(survival,"Run ended");
+ $("end-confirm").onclick=()=>endSurvival(survival,survival.advance(performance.now())||"Run ended");
  $("min-size").onchange=()=>{
   if($("min-size").value>$("max-size").value)$("max-size").value=$("min-size").value;
  };
@@ -1322,12 +1337,13 @@ function evaluateDiagnostics(){
 function evaluateState(){if(assistMode==="off")return evaluateUnassisted();diagnostics=evaluateDiagnostics();return !!(diagnostics.empty.length||diagnostics.clues.length||diagnostics.missing.length)}
 function diagnosticMessage(){if(assistMode==="off")return unassistedMessage();const parts=[];if(diagnostics.empty.length)parts.push(diagnostics.empty.length+" empty domain(s)");if(diagnostics.clues.length)parts.push(diagnostics.clues.length+" violated clue(s)");if(diagnostics.missing.length)parts.push(diagnostics.missing.length+" missing row/column value(s)");return parts.join(", ")}
 
-function isSolved(){
- if(!grid.every(row=>row.every(v=>v>0)))return false;
- for(let i=0;i<n;i++){
-  if(new Set(grid[i]).size!==n||new Set(grid.map(row=>row[i])).size!==n)return false;
+function isSolved(board=grid,edge=clues){
+ const size=board.length;
+ if(!size||!board.every(row=>row.every(v=>v>0)))return false;
+ for(let i=0;i<size;i++){
+  if(new Set(board[i]).size!==size||new Set(board.map(row=>row[i])).size!==size)return false;
  }
- return clues.every((v,i)=>!v||visible(getLine(Math.floor(i/n),i%n))===v);
+ return edge.every((v,i)=>!v||visible(getLine(Math.floor(i/size),i%size,board))===v);
 }
 function togglePencilMark(index,value){
  if(!Number.isInteger(value)||value<1||value>n)return null;
@@ -1983,7 +1999,17 @@ $("editor-apply").onclick=applyPuzzleEditor;
 $("editor-cancel-draft").onclick=cancelPuzzleEditor;
 $("draft-size").onchange=()=>switchEditorSize(Number($("draft-size").value));
 $("local-options").onclick=()=>showLocalControls(true);
-$("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});$("copy").onclick=async()=>{let s=puzzleText();$("puzzle").value=s;try{await navigator.clipboard.writeText(s);setStatus("Puzzle copied.")}catch{setStatus("Puzzle shown in text box; copy it from there.")}};
+$("load").onclick=()=>loadBackup?undoLoad():load();$("puzzle").addEventListener("input",()=>{confirmLoad();++requestId;});
+$("copy").onclick=async()=>{
+ const id=requestId,text=puzzleText();
+ $("puzzle").value=text;
+ try{
+  await navigator.clipboard.writeText(text);
+  if(id===requestId)setStatus("Puzzle copied.");
+ }catch{
+  if(id===requestId)setStatus("Puzzle shown in text box; copy it from there.");
+ }
+};
 
 for(const [input,out] of [["clue","clueOut"],["filled","filledOut"]])$(input).oninput=()=>$(out).textContent=$(input).value+"%";
 function moveSelection(key) {
@@ -2056,6 +2082,7 @@ document.addEventListener("keydown", e => {
  }
 
  if (e.key.toLowerCase() === "t" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (e.repeat) return;
   if (!$("pencil").disabled) {
    e.preventDefault();
    if (pencilKeyDownAt === null) {

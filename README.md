@@ -39,11 +39,11 @@ Select **Set up survival** to choose any of the 50 v3 difficulties. The optional
 
 The setup starts with your training assist mode. Choose **Change**, select Off, Light or Full, then press **Save** to update survival setup only. Assist locks when the run starts. Cancel or Escape from setup discards all edits. Returning to training restores the original assist settings.
 
-Enter lives, seconds per move and bank seconds using digits only. Defaults are 3 lives, 5 seconds per move and a 60-second bank. You need at least one life. Set either timer to zero to use the other timer alone. **Play again** reuses the run settings. The first board counts down from three after loading. Loading and countdown time are free.
+Enter lives, seconds per move and bank seconds using digits only. Defaults are 3 lives, 5 seconds per move and a 60-second bank. You need at least one life. Set either timer to zero to use the other timer alone. **Play again** reuses the run settings. The first board counts down from three after loading. The clock starts after the board renders and the countdown finishes. Ending during loading or the countdown keeps the unrevealed puzzle hidden.
 
 Correct heights lock in place and restart the move timer. Spare seconds do not accumulate. Extra time drains the bank. Pencil notes leave the clock alone. Once assist accepts a pen entry, it must match the canonical solution. A mismatch or timeout costs one life and starts a fresh board with a full bank if you have lives left. Solving a board carries your remaining bank forward.
 
-**End run** asks for confirmation while the clock keeps running. Ending voluntarily counts progress on your current board without taking another life. **Return to training mode** restores your previous board, notes, undo and redo history, statistics and settings.
+**End run** asks for confirmation while the clock keeps running. Confirming before the deadline counts progress on your current board without taking another life. If time has already run out, the timeout counts even when the displayed clock is behind. **Return to training mode** restores your previous board, notes, undo and redo history, statistics and settings.
 
 Every matching puzzle has the same chance of selection. The game shuffles up to 100 indices at a time and requests one record at a time. Retry keeps the same index. After every record has appeared, a new cycle starts with a different record whenever possible.
 
