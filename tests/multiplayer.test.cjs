@@ -64,11 +64,13 @@ test("Cloudflare build leaves original intact and generates syntactically valid 
  assert.ok(!html.includes('id="stat-solution"'));
  assert.ok(!html.includes('id="stat-domains"'));
  const landing=fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8");
+ for(const page of [landing,html])assert.ok(page.includes('rel="icon" type="image/svg+xml" href="./favicon.svg"'));
+ assert.deepEqual(fs.readFileSync(path.join(root,"cloudflare/dist/favicon.svg")),fs.readFileSync(path.join(root,"favicon.svg")));
  assert.ok(landing.includes('id="stat-solution"'));
  assert.ok(landing.includes('id="stat-domains"'));
  for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Function(m[1]));
  assert.ok(fs.readFileSync(path.join(root,"cloudflare/dist/index.html"),"utf8").includes("Play multiplayer"));
- assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["index.html","multiplayer.html","puzzle-solver-worker.js","solver"]);
+ assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist")).sort(),["favicon.svg","index.html","multiplayer.html","puzzle-solver-worker.js","solver"]);
  assert.deepEqual(fs.readdirSync(path.join(root,"cloudflare/dist/solver")).sort(),["solver.js","solver.wasm"]);
  const {loader,wasm}=require("./fixtures/solver-assets.cjs");
  assert.deepEqual(fs.readFileSync(path.join(root,"cloudflare/dist/solver/solver.js")),loader);

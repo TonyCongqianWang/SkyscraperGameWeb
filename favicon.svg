@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 16 16">
+  <title>Skyscrapers</title>
+  <rect width="16" height="16" rx="3" fill="#4c3e2c"/>
+  <rect x="1" y="10" width="4" height="4" fill="#e0a443"/>
+  <rect x="6" y="2" width="4" height="12" fill="#fff6e2"/>
+  <rect x="11" y="6" width="4" height="8" fill="#f7d38b"/>
+  <g fill="#4c3e2c">
+    <rect x="2" y="11" width="2" height="2"/>
+    <rect x="7" y="3" width="2" height="2"/>
+    <rect x="7" y="7" width="2" height="2"/>
+    <rect x="7" y="11" width="2" height="2"/>
+    <rect x="12" y="7" width="2" height="2"/>
+    <rect x="12" y="11" width="2" height="2"/>
+  </g>
+</svg>

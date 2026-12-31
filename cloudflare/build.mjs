@@ -1,4 +1,4 @@
-import {readFile, mkdir, writeFile, rm} from "node:fs/promises";
+import {copyFile, readFile, mkdir, writeFile, rm} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {stageSolver} from "../stage-solver.mjs";
 
@@ -72,6 +72,7 @@ const landing = replaceOnce(original, body,
 await rm(dist, {recursive: true, force: true});
 await mkdir(dist, {recursive: true});
 await Promise.all([
+  copyFile(new URL("../favicon.svg", dir), new URL("favicon.svg", dist)),
   writeFile(new URL("index.html", dist), landing),
   writeFile(new URL("multiplayer.html", dist), multiplayer)
 ]);

@@ -49,7 +49,7 @@ jobs:
             skyscraper-solver-
       - run: npm ci --no-audit --no-fund
       - name: Stage actual upstream assets for GitHub Pages
-        run: mkdir -p public-singleplayer && cp index.html public-singleplayer/ && node stage-solver.mjs public-singleplayer
+        run: mkdir -p public-singleplayer && cp index.html favicon.svg public-singleplayer/ && node stage-solver.mjs public-singleplayer
       - name: Test real cached solver recovery
         run: node tests/real-cache-recovery.mjs
       - name: Build Cloudflare deployment assets
