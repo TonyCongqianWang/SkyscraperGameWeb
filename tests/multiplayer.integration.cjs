@@ -631,6 +631,20 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await page.locator("#board .cell").count(),16);
     assert.equal(await page.locator("#board .clue").count(),16);
     assert.equal(await page.locator("#undo").isVisible(),false);
+    assert.deepEqual(await page.locator("#pad button").allTextContents(),["1","2","3","4"]);
+    const background=id=>page.locator(id).evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.equal(await background("#editor-apply"),await background("#survival-open"));
+    for(const viewport of [{width:320,height:640},originalViewport]){
+      await page.setViewportSize(viewport);
+      const [size,cell,all,cancel,save]=await page.locator("#editor-actions select,#editor-actions button")
+        .evaluateAll(controls=>controls.map(el=>el.getBoundingClientRect().toJSON()));
+      assert.equal(size.y,cell.y);
+      assert.equal(cell.y,all.y);
+      assert.ok(size.right<cell.left&&cell.right<all.left&&all.right<=viewport.width);
+      assert.ok(cancel.y>all.bottom&&cancel.right<save.left);
+      assert.equal(cancel.y,save.y);
+      assert.equal(cancel.width,save.width);
+    }
     const top=page.locator('#board [data-kind="clue"][data-index="0"]');
     const given=page.locator('#board [data-kind="given"][data-index="0"]');
     await top.click();
@@ -640,6 +654,12 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await given.evaluate(el=>document.activeElement===el),true);
     await page.keyboard.press("1");
     assert.equal(await given.textContent(),"1");
+    await page.keyboard.press("0");
+    assert.equal(await given.textContent(),"1");
+    await page.locator("#editor-clear-cell").click();
+    assert.equal(await given.textContent(),"");
+    assert.equal(await top.textContent(),"4");
+    await page.keyboard.press("1");
     await page.keyboard.press("Backspace");
     assert.equal(await given.textContent(),"");
     await page.locator("#draft-size").selectOption("5");
@@ -661,13 +681,15 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await page.locator("#show-solution").textContent(),"Hide solution");
     await page.locator("#show-solution").click();
     assert.equal(await page.evaluate(()=>grid.flat().every(v=>v===0)),true);
-    for(const [clue,message] of [["3","No solution."],["0","Multiple solutions"]]){
+    for(const [clue,message] of [["3","No solution."],["","Multiple solutions"]]){
       await page.locator("#edit-puzzle").click();
       await page.locator("#editor-size").selectOption("current");
       await page.locator("#editor-confirm").click();
       assert.equal(await top.textContent(),clue==="3"?"4":"3");
       await top.click();
-      await page.keyboard.press(clue);
+      if(clue)await page.keyboard.press(clue);
+      else await page.locator("#editor-clear-cell").click();
+      assert.equal(await top.textContent(),clue);
       await page.locator("#editor-apply").click();
       await page.waitForFunction(message=>document.querySelector("#source-note").textContent.includes(message),message);
       assert.equal(await page.locator("#show-solution").isEnabled(),false);
@@ -733,7 +755,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     }));
     const draft=await editorUI();
     assert.equal(draft.focused,"5");assert.equal(draft.focusedPad,true);
-    assert.equal(await page.locator("#pad button:enabled").count(),6);
+    assert.equal(await page.locator("#pad button:enabled").count(),5);
     assert.equal(await page.evaluate(()=>mpCooldown.until),live.deadline);
     // Finish the original puzzle's solver while the draft is visible.
     await page.evaluate(()=>new Promise(resolve=>{
@@ -748,7 +770,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     await page.clock.runFor(1);
     assert.equal(await page.evaluate(()=>mpCooldown),null,"cooldown expires at its original deadline");
     assert.deepEqual(await editorUI(),draft,"cooldown expiry leaves the editor and focus alone");
-    assert.equal(await page.locator("#pad button:enabled").count(),6);
+    assert.equal(await page.locator("#pad button:enabled").count(),5);
     await page.clock.runFor(2500);
     await page.locator("#draft-size").selectOption("4");
     await page.locator("#editor-cancel-draft").click();

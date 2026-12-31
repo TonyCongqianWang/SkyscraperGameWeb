@@ -23,7 +23,7 @@ In **Assist settings**, press **Save** to apply your changes. **Cancel**, × and
 
 Local and imported puzzles are checked by the SkyscraperSolver WASM solver in a background worker. The board reports whether there is no solution, a unique solution, or multiple solutions. Show / hide solution is enabled only for unique puzzles. A failed or timed-out check is reported separately. Local difficulty is not guaranteed.
 
-Use **Edit / create puzzle** beside Import / Export to edit clues and givens on the normal board, using the number pad or keyboard. Each grid size has a temporary draft; switching sizes restores that draft. Cancel or Escape preserves your game; Finish editing replaces the puzzle and resets solving progress. Structurally valid conflicting givens and other unsolvable definitions can be edited, exported and imported again.
+Use **Edit / create puzzle** beside Import / Export to edit clues and givens on the normal board, using the number pad or keyboard. Use **Clear cell**, Backspace or Delete to erase a selected clue or given. **Clear all** empties the current grid. Each grid size keeps its own temporary draft. **Cancel** or Escape preserves your game. **Save** replaces the puzzle and resets solving progress. Structurally valid conflicting givens and other unsolvable definitions can be edited, exported and imported again.
 
 ## Curated puzzles
 
