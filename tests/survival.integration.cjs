@@ -48,7 +48,7 @@ async function game(t,mobile=false){
 async function start(p,mode){
  await p.click("#domains");
  await p.getByRole("radio",{name:mode,exact:true}).check();
- await p.click("#assist-close");
+ await p.click("#assist-save");
  await p.click("#survival-open");
  assert.match(await p.innerText("#setup-assist"),new RegExp(mode));
  assert.equal(await p.locator("#survival-level option").count(),50);
@@ -346,7 +346,7 @@ test("temporary assist and run edits are discarded on Cancel or Escape",async t=
   assert.ok(await dialog.isVisible());
   assert.equal(await dialog.getByRole("switch").count(),0);
   await dialog.getByRole("radio",{name:"Off"}).check();
-  await p.tap("#run-assist-close");
+  await p.tap("#run-assist-save");
   assert.equal(await p.innerText("#setup-assist"),"Assist: Off");
   assert.equal(await state(),before);
   if(cancel==="button")await p.tap("#setup-cancel");
@@ -379,7 +379,7 @@ test("digits-only settings and a separate assist choice apply to the run and rep
  await p.fill("#run-bank","8");
  await p.click("#setup-assist");
  await p.locator("#survival-assist").getByRole("radio",{name:"Full"}).check();
- await p.keyboard.press("Escape");
+ await p.click("#run-assist-save");
  assert.ok(await p.isVisible("#survival-setup"));
  await p.click("#survival-start");
  for(let i=0;i<2;i++){
@@ -402,4 +402,68 @@ test("digits-only settings and a separate assist choice apply to the run and rep
  assert.ok(await p.isVisible("#pencil"));
  await p.click("#survival-open");
  assert.equal(await p.innerText("#setup-assist"),"Assist: Light");
+});
+
+test("training assist edits commit together only on Save",async t=>{
+ const p=await game(t);
+ const dialog=p.locator("#assist-dialog");
+ const current=()=>p.evaluate(()=>[assistMode,deadEndDetection,autoDomains,pencilMode,stats.domainAssist,redoHistory.length]);
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("1");
+ await p.click("#undo");
+ await p.click("#pencil");
+ const before=await current();
+ assert.deepEqual(before,["light",true,false,true,"light",1]);
+ for(const close of ["#assist-cancel","#assist-close","Escape","#domains","#assist-save"]){
+  await p.click("#domains");
+  assert.ok(await dialog.getByRole("radio",{name:"Light"}).isChecked());
+  await dialog.getByRole("radio",{name:"Full"}).check();
+  await dialog.getByRole("radio",{name:"Off"}).check();
+  const detection=dialog.getByRole("switch");
+  assert.equal(await detection.getAttribute("aria-checked"),"true");
+  await detection.click();
+  assert.equal(await detection.getAttribute("aria-checked"),"false");
+  assert.deepEqual(await current(),before);
+  if(close==="Escape")await p.keyboard.press(close);
+  else await p.click(close);
+  assert.ok(await dialog.isHidden());
+  if(close!=="#assist-save")assert.deepEqual(await current(),before);
+ }
+ assert.deepEqual(await current(),["off",false,false,true,"off",0]);
+ await p.click("#domains");
+ await dialog.getByRole("switch").click();
+ assert.equal(await p.evaluate(()=>deadEndDetection),false);
+ await p.click("#assist-save");
+ assert.equal(await p.evaluate(()=>deadEndDetection),true);
+ await p.click("#domains");
+ await dialog.getByRole("radio",{name:"Full"}).check();
+ assert.equal(await p.evaluate(()=>pencilMode),true);
+ await p.click("#assist-save");
+ assert.deepEqual(await current(),["full",true,true,false,"full",0]);
+});
+
+test("survival assist dismissals keep the last saved setup choice",async t=>{
+ const p=await game(t,true);
+ await p.tap("#survival-open");
+ const dialog=p.locator("#survival-assist");
+ await p.tap("#setup-assist");
+ await dialog.getByRole("radio",{name:"Full"}).check();
+ assert.equal(await p.innerText("#setup-assist"),"Assist: Light");
+ await dialog.getByRole("button",{name:"Save",exact:true}).tap();
+ for(const close of ["#run-assist-cancel","#run-assist-close","Escape"]){
+  await p.tap("#setup-assist");
+  assert.ok(await dialog.getByRole("radio",{name:"Full"}).isChecked());
+  await dialog.getByRole("radio",{name:"Off"}).check();
+  if(close==="Escape")await p.keyboard.press(close);
+  else await p.tap(close);
+  assert.ok(await dialog.isHidden());
+  assert.equal(await p.innerText("#setup-assist"),"Assist: Full");
+  assert.equal(await p.innerText("#domains"),"Assist: Light");
+ }
+ await p.tap("#survival-start");
+ await p.clock.fastForward(3000);
+ assert.equal(await p.innerText("#domains"),"Assist: Full");
+ await end(p);
+ await p.tap("#survival-exit");
+ assert.equal(await p.innerText("#domains"),"Assist: Light");
 });

@@ -255,6 +255,8 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 .actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
 .history-actions{display:inline-flex;gap:6px;flex-shrink:0}
 .actions [hidden],.history-actions[hidden]{display:none!important}
+.assist-actions{display:flex;gap:8px;margin-top:12px}
+.assist-actions .primary{flex:1;min-height:42px;margin:0}
 .assist-settings-controls{display:grid;grid-auto-rows:1fr}
 .assist-settings .mp-assist{padding:0;border:0;min-height:44px}
 .assist-settings .mp-mode-options input:disabled+span{opacity:.55}
@@ -342,8 +344,8 @@ footer{display:block;text-align:center;margin:auto 0 0;padding-top:9px}
 
 
 /* Primary actions stand out; the ordinary board and number pad stay matte. */
-:is(#new,#local-new,#survival-open,#survival-start):not(:disabled){background:var(--theme-primary);border-color:var(--theme-gold-border);box-shadow:var(--theme-action-shadow)}
-:is(#new,#local-new,#survival-open,#survival-start):not(:disabled):hover{background:var(--theme-primary-hover)}
+:is(#new,#local-new,#survival-open,#survival-start,#assist-save,#run-assist-save):not(:disabled){background:var(--theme-primary);border-color:var(--theme-gold-border);box-shadow:var(--theme-action-shadow)}
+:is(#new,#local-new,#survival-open,#survival-start,#assist-save,#run-assist-save):not(:disabled):hover{background:var(--theme-primary-hover)}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--theme-gold-deep);outline-offset:2px}
 .pad button:not(:disabled):hover,.actions button:not(:disabled):not([aria-pressed="true"]):hover,.picker-pad button:not(:disabled):hover{background:var(--theme-sand-strong)}
 #puzzle-editor{width:min(90vw,390px);background:var(--theme-panel);color:var(--theme-text);border:1px solid var(--theme-border);border-radius:14px;padding:20px}
@@ -445,6 +447,10 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
     </div>
   </div>
   <p id="assist-note" class="sub" hidden>Clear all entered heights to switch between Off and Light/Full.</p>
+  <div class="assist-actions">
+    <button class="primary" id="assist-cancel" type="button">Cancel</button>
+    <button class="primary" id="assist-save" type="button">Save</button>
+  </div>
 </section>
 
 <section id="statistics" class="statistics" aria-label="Puzzle statistics" hidden>
@@ -526,6 +532,10 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 </dialog>
 <dialog id="survival-assist" class="survival-dialog assist-settings" aria-labelledby="run-assist-title">
 <div class="statistics-head"><h3 id="run-assist-title">Assist settings</h3><button id="run-assist-close" type="button" aria-label="Close assist settings">×</button></div>
+<div class="assist-actions">
+ <button class="primary" id="run-assist-cancel" type="button">Cancel</button>
+ <button class="primary" id="run-assist-save" type="button">Save</button>
+</div>
 </dialog>
 <dialog id="end-dialog" class="survival-dialog" aria-labelledby="end-title">
 <h2 id="end-title">End this run?</h2>
@@ -1046,7 +1056,7 @@ function startSurvival(){
  toggleHelp(false);
  survival=run;
  // Training is already captured. The temporary choice also applies to Play again.
- assistMode=$("survival-assist").querySelector("input:checked").value;
+ assistMode=runAssistMode;
  autoDomains=assistMode==="full";
  pencilMode=false;
  prioritizeMode("survival");
@@ -1071,18 +1081,26 @@ function prioritizeMode(mode){
  sidebar.prepend(section);
  try{localStorage.setItem(modePreference,mode);}catch{/* Storage is optional. */}
 }
+let runAssistMode;
 function setRunAssist(mode){
- $("survival-assist").querySelector('input[value="'+mode+'"]').checked=true;
+ runAssistMode=mode;
  $("setup-assist").textContent="Assist: "+assistLabel(mode);
 }
 function setupSurvival(){
  // Reuse the Training selector with a separate radio group and no dead-end switch.
  const modes=$("assist-dialog").querySelector(".mp-mode").cloneNode(true);
  for(const radio of modes.querySelectorAll("input"))radio.name="run-assist";
- $("survival-assist").append(modes);
- modes.onchange=event=>setRunAssist(event.target.value);
- $("setup-assist").onclick=()=>$("survival-assist").showModal();
- $("run-assist-close").onclick=()=>$("survival-assist").close();
+ const dialog=$("survival-assist");
+ dialog.querySelector(".assist-actions").before(modes);
+ $("setup-assist").onclick=()=>{
+  modes.querySelector('input[value="'+runAssistMode+'"]').checked=true;
+  dialog.showModal();
+ };
+ $("run-assist-cancel").onclick=$("run-assist-close").onclick=()=>dialog.close();
+ $("run-assist-save").onclick=()=>{
+  setRunAssist(modes.querySelector("input:checked").value);
+  dialog.close();
+ };
  try{
   if(localStorage.getItem(modePreference)==="survival")prioritizeMode("survival");
  }catch{/* Default to Training when storage is unavailable. */}
@@ -1765,38 +1783,48 @@ document.addEventListener("pointercancel",resetCellClick);
 document.addEventListener("keydown",resetCellClick);
 window.addEventListener("blur",resetCellClick);
 window.addEventListener("resize",closePicker);
-function renderAssistOptions(){
- const empty=emptyPlayerGrid();
- for(const input of $("assist-dialog").querySelectorAll('input[name="assist-mode"]')){
-  input.checked=input.value===assistMode;
-  input.disabled=!empty&&((input.value==="off")!==(assistMode==="off"));
- }
- $("assist-dead-ends").disabled=assistMode!=="off";
- $("assist-dead-ends").setAttribute("aria-checked",String(deadEndDetection));
- $("assist-dead-ends-value").textContent=deadEndDetection?"On":"Off";
- $("assist-note").hidden=empty;
+let assistDraft=null;
+function canSelectAssist(mode){
+ return emptyPlayerGrid()||((mode==="off")===(assistMode==="off"));
 }
-function selectAssist(mode){
- if(!["off","light","full"].includes(mode)||(!emptyPlayerGrid()&&((mode==="off")!==(assistMode==="off"))))return;
- if(mode!==assistMode){
-  const crossesOff=(mode==="off")!==(assistMode==="off");
-  if(crossesOff){history=[];moves=[];redoHistory=[];lastMove=-1;invalidCandidates=new Map();checked.clear();wrongAssignments=new Map();}
-  assistMode=mode;autoDomains=mode==="full";
-  if(autoDomains){pencilMode=false;}
-  if(mode!=="off")deadEndDetection=true;
-  else invalidCandidates=new Map();
-  if(!stats.frozen)stats.domainAssist=mode;
-  isInfeasible=evaluateState();
-  render();
+function renderAssistOptions(){
+ // Loading another puzzle can change which modes are available while open.
+ if(!canSelectAssist(assistDraft.mode))assistDraft.mode=assistMode;
+ for(const input of $("assist-dialog").querySelectorAll('input[name="assist-mode"]')){
+  input.checked=input.value===assistDraft.mode;
+  input.disabled=!canSelectAssist(input.value);
  }
+ const off=assistDraft.mode==="off";
+ const detection=!off||assistDraft.detection;
+ $("assist-dead-ends").disabled=!off;
+ $("assist-dead-ends").setAttribute("aria-checked",String(detection));
+ $("assist-dead-ends-value").textContent=detection?"On":"Off";
+ $("assist-note").hidden=emptyPlayerGrid();
+}
+function selectAssist(mode,detection=deadEndDetection){
+ if(!["off","light","full"].includes(mode)||!canSelectAssist(mode))return;
+ if(mode!=="off")detection=true;
+ const detectionChanged=detection!==deadEndDetection;
+ if(mode===assistMode&&!detectionChanged)return;
+ confirmLoad();
+ const crossesOff=(mode==="off")!==(assistMode==="off");
+ if(crossesOff){history=[];moves=[];redoHistory=[];lastMove=-1;invalidCandidates=new Map();checked.clear();wrongAssignments=new Map();}
+ assistMode=mode;autoDomains=mode==="full";
+ if(autoDomains){pencilMode=false;}
+ deadEndDetection=detection;
+ if(!stats.frozen)stats.domainAssist=mode;
+ isInfeasible=evaluateState();
+ render();
+ if(isInfeasible)undoRequired();
+ else if(detectionChanged)setStatus("Dead-end detection "+(deadEndDetection?"on.":"off."));
 }
 function showAssistSettings(show){
  if(survival){
   $("domains").focus({preventScroll:true});
   return;
  }
+ assistDraft=show?{mode:assistMode,detection:deadEndDetection}:null;
  if(show){
-  confirmLoad();
   closePicker();
   toggleHelp(false);
  }
@@ -1807,14 +1835,19 @@ function showAssistSettings(show){
 }
 $("domains").onclick=()=>{showAssistSettings(!assistSettingsOpen());};
 $("assist-dialog").onchange=e=>{
- if(e.target.name==="assist-mode")selectAssist(e.target.value);
+ if(e.target.name!=="assist-mode")return;
+ assistDraft.mode=e.target.value;
+ renderAssistOptions();
 };
 $("assist-dead-ends").onclick=()=>{
- if(assistMode!=="off")return;
- deadEndDetection=!deadEndDetection;isInfeasible=evaluateState();render();
- if(isInfeasible)undoRequired();else setStatus("Dead-end detection "+(deadEndDetection?"on.":"off."));
+ assistDraft.detection=!assistDraft.detection;
+ renderAssistOptions();
 };
-$("assist-close").onclick=()=>showAssistSettings(false);
+$("assist-cancel").onclick=$("assist-close").onclick=()=>showAssistSettings(false);
+$("assist-save").onclick=()=>{
+ selectAssist(assistDraft.mode,assistDraft.detection);
+ showAssistSettings(false);
+};
 // Edit the puzzle definition directly on the normal board, without play-mode constraints.
 function selectEditorField(button,focus=false){
  if(!button)return;

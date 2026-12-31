@@ -12,6 +12,8 @@ Use **Play offline singleplayer** in the multiplayer lobby to return to this pag
 
 ## Gameplay
 
+In **Assist settings**, press **Save** to apply your changes. **Cancel**, × and Escape discard them. In training mode, closing the panel with the Assist button also discards edits.
+
 - Play 4×4 through 9×9 puzzles with pen entry, Undo, and clickable clue checks.
 - Switch between calculated candidates (**Auto domains**) and your own pencil notes (**Manual domains**). Manual notes are kept separately from pen entries.
 - Use **Puzzle import / export** to import or export puzzle strings in the desktop game's clue/grid format.
@@ -35,7 +37,7 @@ If curated loading fails, the current board remains playable and locally generat
 
 Select **Set up survival** to choose any of the 50 v3 difficulties. The optional grid range defaults to 4–9 and includes both limits. Choose the same size twice for one size. The dialog shows how many puzzles match and keeps these choices separate from Training mode.
 
-The setup starts with your training assist mode. Choose **Change** to select Off, Light or Full for survival only. Assist locks when the run starts. Cancel or Escape from setup discards all edits. Returning to training restores the original assist settings.
+The setup starts with your training assist mode. Choose **Change**, select Off, Light or Full, then press **Save** to update survival setup only. Assist locks when the run starts. Cancel or Escape from setup discards all edits. Returning to training restores the original assist settings.
 
 Enter lives, seconds per move and bank seconds using digits only. Defaults are 3 lives, 5 seconds per move and a 60-second bank. You need at least one life. Set either timer to zero to use the other timer alone. **Play again** reuses the run settings. The first board counts down from three after loading. Loading and countdown time are free.
 
