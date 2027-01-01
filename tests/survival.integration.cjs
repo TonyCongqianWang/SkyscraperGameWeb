@@ -123,6 +123,19 @@ for(const mode of ["Off","Light","Full"])test("countdown, Assist lock and pen in
  assert.equal(await p.evaluate(()=>survival.lives),2);
  assert.equal(await p.innerText("#bank-time"),"60.0s");
  assert.ok(await p.isHidden("#countdown"));
+ assert.ok(await cell.isDisabled());
+ assert.equal(await cell.innerText(),"2");
+ assert.ok(await cell.evaluate(e=>e.classList.contains("mp-wrong")));
+ assert.equal(await p.locator("#lives").evaluate(e=>getComputedStyle(e).color),"rgb(186, 50, 44)");
+ assert.equal(await p.locator("#survival-bar").evaluate(e=>getComputedStyle(e).animationName),"mistake-pulse");
+ await p.keyboard.press("1");
+ await p.clock.runFor(499);
+ assert.equal(await cell.innerText(),"2");
+ assert.equal(await p.evaluate(()=>requests.length),1);
+ await p.clock.runFor(1);
+ assert.ok(await p.isHidden("#board"));
+ await p.clock.runFor(40);
+ assert.ok(await p.isVisible("#board"));
  assert.ok(await cell.isEnabled());
  await cell.click();
  await p.keyboard.press("1");
@@ -145,6 +158,21 @@ for(const mode of ["Off","Light","Full"])test("countdown, Assist lock and pen in
  await p.click("#survival-exit");
  assert.equal(await p.innerText("#domains"),"Assist: "+mode);
  assert.equal(await p.getAttribute("#domains","aria-describedby"),null);
+});
+
+test("ending a run during mistake feedback cancels the queued puzzle",async t=>{
+ const p=await game(t);
+ await start(p,"Off");
+ await p.clock.fastForward(3000);
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("2");
+ assert.ok(await p.isVisible("#board .mp-wrong"));
+ await end(p);
+ await p.click("#survival-exit");
+ await p.clock.runFor(600);
+ assert.equal(await p.evaluate(()=>requests.length),1);
+ assert.ok(await p.isVisible("#board"));
+ assert.equal(await p.locator("#board .mp-wrong").count(),0);
 });
 
 test("cancel loading, ignore late results and retry the same record",async t=>{

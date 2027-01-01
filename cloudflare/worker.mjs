@@ -32,6 +32,12 @@ class RoomError extends Error {
   }
 }
 
+// Older clients only knew v1, or v1 and v2 when bankAware was true.
+function supportsBank(message, version) {
+  if (Array.isArray(message.supportedBanks)) return message.supportedBanks.includes(version);
+  return version === "v1" || (version === "v2" && message.bankAware === true);
+}
+
 function send(ws, message) {
   try {
     ws.send(JSON.stringify(message));
@@ -103,8 +109,13 @@ export class GameRoom extends DurableObject {
     const online = this.online(exclude);
     const now = Date.now();
     for (const ws of this.sockets(exclude)) {
-      const playerId = ws.deserializeAttachment()?.playerId;
-      if (playerId) send(ws, roomView(this.room, playerId, online, now));
+      const {playerId, v3} = ws.deserializeAttachment() ?? {};
+      if (!playerId) continue;
+      if (this.room.bankVersion === "v3" && !v3) {
+        ws.close(4003, "Refresh this page to play with the current puzzle bank");
+        continue;
+      }
+      send(ws, roomView(this.room, playerId, online, now));
     }
   }
 
@@ -170,6 +181,12 @@ export class GameRoom extends DurableObject {
 
     const room = this.room ? structuredClone(this.room) : null;
     let player = room?.players.find(p => p.token === message.token);
+    const bankVersion = room?.bankVersion ?? defaultBankVersion(this.env);
+    const legacyV2 = bankVersion === "v2" && !message.supportedBanks &&
+      (player || this.env.LEGACY_ROOM_BANK_VERSION === "v2");
+    if (!legacyV2 && !supportsBank(message, bankVersion)) {
+      throw new RoomError("Refresh this page to play with the current puzzle bank");
+    }
     if (room?.round && room.settings.mode === "survival" &&
         !room.round.participants.includes(player?.id)) {
       throw new RoomError("Join Survival before the round starts");
@@ -180,10 +197,6 @@ export class GameRoom extends DurableObject {
       player = {id: crypto.randomUUID(), name, token: message.token};
       if (!room) {
         if (message.create !== true) throw new RoomError("Room not found");
-        const bankVersion = defaultBankVersion(this.env);
-        if (bankVersion !== "v1" && this.env.LEGACY_ROOM_BANK_VERSION !== "v2" && message.bankAware !== true) {
-          throw new RoomError("Refresh this page to create a room with the new puzzle bank");
-        }
         await this.save({
           host: player.id, phase: "lobby", deadline: Date.now() + DAY,
           bankVersion, settings: {...defaultSettings, difficulty:bankVersion==="v3"?"medium_1":"medium"}, players: [player], round: null
@@ -220,7 +233,7 @@ export class GameRoom extends DurableObject {
         other.close(4001, "Replaced connection");
       }
     }
-    ws.serializeAttachment({playerId: player.id});
+    ws.serializeAttachment({playerId: player.id, v3: supportsBank(message, "v3")});
     // A joining/reconnecting player can recover its last committed receipt.
     // Other sockets receive the ordinary state, without hint results.
     send(ws, roomView(this.room, player.id, this.online(), Date.now(), true));
@@ -362,7 +375,7 @@ export class GameRoom extends DurableObject {
       case "next": {
         if (!host || room.phase !== "finished") throw new RoomError("Action unavailable in this room state");
         const {version, levels} = puzzleBank(this.env);
-        if (room.bankVersion !== version && message.bankAware !== true) {
+        if (room.bankVersion !== version && !supportsBank(message, version)) {
           throw new RoomError("Refresh this page to start a new round with the current puzzle bank");
         }
         room.bankVersion = version;

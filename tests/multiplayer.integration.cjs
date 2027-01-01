@@ -60,7 +60,8 @@ async function startWorker(state, ...args) {
   }
 }
 
-async function client(base, room, name, create, token = randomUUID(), origin = base) {
+const supportedBanks = ["v1","v2","v3"];
+async function client(base, room, name, create, token = randomUUID(), origin = base, legacy = false) {
   const socket = new WebSocket(base.replace(/^http/, "ws") + "/api/rooms/" + room + "/ws", {origin});
   const messages = [];
   socket.on("message", data => {
@@ -70,7 +71,7 @@ async function client(base, room, name, create, token = randomUUID(), origin = b
   await once(socket, "open");
   socket.on("error", () => {});
   const send = message => socket.send(JSON.stringify(message));
-  send({type: "hello", token, name, create, bankAware: true});
+  send({type: "hello", token, name, create, bankAware: true, supportedBanks:legacy?undefined:supportedBanks});
   return {
     token, socket, send, close: () => socket.terminate(), mark: () => messages.length,
     messages,
@@ -1364,7 +1365,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
   assert.doesNotMatch(worker.logs(), /Room operation failed|API failure/);
 });
 
-test("v1 rooms resume across cutover and rematch with the packed v2 bank", {timeout: 55000}, async t => {
+test("v1 and v2 rooms survive cutovers and require compatible clients on rematch", {timeout: 75000}, async t => {
   const state = await mkdtemp(join(tmpdir(), "skyscraper-v2-test-"));
   let worker, host;
   t.after(async () => {
@@ -1427,6 +1428,31 @@ test("v1 rooms resume across cutover and rematch with the packed v2 bank", {time
   const advanced = await host.read(message => message.round?.puzzleIndex === 1);
   assert.deepEqual([started, advanced].map(message => message.round.puzzle.givens.join("")).sort(),
     ["0000000000000000", puzzle.givens]);
+
+  host.close();
+  await worker.stop();
+  worker = await startWorker(state);
+  const outdated = await client(worker.url, code(), "Old", true, randomUUID(), worker.url, true);
+  try { await outdated.read(failed("Refresh this page")); }
+  finally { outdated.close(); }
+
+  host = await client(worker.url, legacyRoom, "Host", false, token, worker.url, true);
+  const continued = await host.read(phase("running"));
+  assert.equal(continued.bankVersion,"v2");
+  assert.equal(continued.round.id,roundId);
+  assert.deepEqual(continued.round.puzzle,advanced.round.puzzle);
+  host.send({type:"submit",roundId,puzzleIndex:1,grid:solution});
+  await host.read(phase("finished"));
+  host.send({type:"next",bankAware:true});
+  await host.read(failed("Refresh this page"));
+  host.close();
+  host = await client(worker.url, legacyRoom, "Host", false, token);
+  const finished = await host.read(phase("finished"));
+  assert.equal(finished.bankVersion,"v2");
+  host.send({type:"next",bankAware:true,supportedBanks});
+  const migrated = await host.read(phase("lobby"));
+  assert.equal(migrated.bankVersion,"v3");
+  assert.equal(migrated.settings.difficulty,"easy_1");
 });
 
 test("v3 Survival checks moves, rotates boards and supports live spectating", {timeout: 75000}, async t => {
@@ -1465,6 +1491,10 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   await page.press("#mp-difficulty","Home");
   await page.press("#mp-bank","Home");
   await page.press("#mp-penalty","Home");
+  for(let i=0;i<3;i++){
+    await page.press("#mp-bank","ArrowRight");
+    await page.press("#mp-penalty","ArrowRight");
+  }
   a = await client(worker.url, code, "Alice", false);
   b = await client(worker.url, code, "Bob", false);
   await b.read(phase("lobby"));
@@ -1472,12 +1502,49 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   const initial = await a.read(phase("running"));
   assert.equal(initial.round.targets,undefined);
   await page.waitForSelector("#mp-budget");
+  const cell=page.locator("#board .cell").first();
+  const pad=page.locator("#pad button").first();
+  await cell.click();
+  const snapshot=()=>page.evaluate(()=>{
+    const {round,you}=mpState;
+    const {moveAt,moveMs,bankMs}=round.ranking.find(r=>r.playerId===you);
+    return {you,id:round.id,revision:round.revision,index:round.puzzleIndex,
+      board:grid.flat(),eliminated:round.eliminated,deadline:moveAt+moveMs+bankMs};
+  });
+  const before=await snapshot();
+  await page.evaluate(()=>mpSocket.close());
+  await page.waitForFunction(()=>!mpConnected);
+  assert.ok(await cell.isDisabled());
+  assert.ok(await pad.isDisabled());
+  await page.waitForFunction(()=>mpConnected);
+  assert.deepEqual(await snapshot(),before);
+  assert.ok(await cell.isEnabled());
+  assert.ok(await pad.isEnabled());
+  assert.match(await page.innerText("#status"),/Reconnected/);
+
+  // Complete whichever fixture was drawn, using the public test fixture only.
+  let revision=0;
+  for(const [index,height] of solution.entries()){
+    if(before.board[index])continue;
+    await page.locator("#board .cell").nth(index).click();
+    await page.keyboard.press(String(height));
+    await page.waitForFunction(r=>mpState.round.revision===r,++revision);
+  }
+  assert.match(await page.innerText("#status"),/Puzzle solved!/);
   const first = await page.evaluate(()=>mpState.round.myBoard);
   for (let i=1;i<=3;i++) {
-    await page.locator("#board .cell").first().click();
+    await cell.click();
     await page.keyboard.press("2");
-    await page.waitForFunction(i=>mpState.round.revision===i,i);
-    if(i===1)assert.notDeepEqual(await page.evaluate(()=>mpState.round.myBoard),first);
+    await page.waitForFunction(r=>mpState.round.revision===r,++revision);
+    assert.ok(await cell.isDisabled());
+    assert.equal(await cell.innerText(),"2");
+    assert.ok(await cell.evaluate(e=>e.classList.contains("mp-wrong")));
+    assert.equal(await page.locator("#mp-budget").evaluate(e=>getComputedStyle(e).animationName),"mistake-pulse");
+    await page.waitForFunction(()=>!mistakeFlash);
+    if(i===1){
+      assert.notDeepEqual(await page.evaluate(()=>mpState.round.myBoard),first);
+      assert.match(await page.innerText("#status"),/Wrong height/);
+    }
   }
   await page.waitForSelector("#mp-browse-next:enabled");
   const watched = await page.innerText("#mp-watching");

@@ -426,6 +426,16 @@ body.surviving .actions:has(#domains:is(:hover,:focus)) ~ #assist-lock{display:b
 #survival-bar:not([hidden]){display:grid;gap:5px;padding:8px;background:var(--theme-sand);border-radius:9px;font-size:14px;font-variant-numeric:tabular-nums}
 #survival-bar > div{display:flex;justify-content:center;gap:clamp(6px,2vw,16px);text-align:center;overflow-wrap:anywhere}
 #survival-bar.urgent{background:#ffe2df;color:#842515}
+#board.mistake-blank{visibility:hidden}
+@keyframes mistake-pulse {
+  0%,100% { box-shadow:inset 0 0 0 0 transparent }
+  18%,45% { background:#ffe2df; color:#842515; box-shadow:inset 0 0 0 2px #ba322c }
+}
+#survival-bar.mistake,#mp-budget.mistake{animation:mistake-pulse 500ms ease-out 1}
+#survival-bar.mistake #lives{color:#ba322c}
+@media (prefers-reduced-motion:reduce){
+  #survival-bar.mistake,#mp-budget.mistake{animation:none;background:#ffe2df;color:#842515}
+}
 body.surviving #source-note,body.surviving .game-meta{display:none}
 </style>
 </head>
@@ -913,28 +923,67 @@ function showSurvivalScore(run){
  $("partial-score").textContent=run.tiebreak.toFixed(4);
  showSurvivalClock(run,performance.now());
 }
+// Keep the incorrect digit entirely visual. Never write it into a playable grid.
+let mistakeFlash=null;
+function cancelMistakeFlash(){
+ if(!mistakeFlash)return;
+ clearTimeout(mistakeFlash.timer);
+ mistakeFlash.bar.classList.remove("mistake");
+ $("board").classList.remove("mistake-blank");
+ mistakeFlash=null;
+}
+function flashMistake(bar,index,value,after){
+ const flash=mistakeFlash={bar};
+ render(false);
+ const cell=$("board").querySelectorAll(".cell")[index];
+ cell.classList.remove("domains");
+ cell.classList.add("mp-wrong");
+ cell.textContent=value;
+ cell.setAttribute("aria-label","Incorrect height "+value);
+ bar.classList.add("mistake");
+ setStatus("Wrong height");
+ flash.timer=setTimeout(()=>{
+  // Keep the board footprint, with one painted blank frame between puzzles.
+  $("board").classList.add("mistake-blank");
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(mistakeFlash!==flash)return;
+   cancelMistakeFlash();
+   after();
+  }));
+ },500);
+}
 function enterSurvivalHeight(r,c,value){
  const run=survival,correct=value===solution[r][c];
  const livesBefore=run.lives;
  const result=run.advance(performance.now(),correct);
  if(correct&&run.lives===livesBefore)applyAssignment(r,c,value);
- if(result)finishSurvivalBoard(run,result);
+ if(result==="Wrong height")finishSurvivalBoard(run,result,{index:r*n+c,value});
+ else if(result)finishSurvivalBoard(run,result);
  else{
   showSurvivalScore(run);
   setStatus("Correct! Select another square.");
  }
 }
-function finishSurvivalBoard(run,result){
+function finishSurvivalBoard(run,result,mistake){
  clearInterval(run.timer);
  clearCooldown();
  pencilKeyDownAt=null;
  closePicker();
+ if(mistake){
+  showSurvivalScore(run);
+  return flashMistake($("survival-bar"),mistake.index,mistake.value,()=>{
+   if(!run.lives)return endSurvival(run,result);
+   $("board").classList.add("concealed");
+   loadSurvivalBoard(run,result);
+  });
+ }
  if(!run.lives)return endSurvival(run,result);
  render();
  showSurvivalScore(run);
  loadSurvivalBoard(run,result);
 }
 function cancelSurvival(run){
+ cancelMistakeFlash();
  clearInterval(run.timer);
  clearTimeout(run.countdown);
  run.controller.abort();

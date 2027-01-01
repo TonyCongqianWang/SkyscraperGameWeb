@@ -69,3 +69,59 @@ test("idle clocks eliminate at their actual deadlines even if the alarm runs lat
   assert.deepEqual(ranking.map(p=>p.playerId),["a","c","b"]);
   assert.equal(ranking[1].outAt,302500);
 });
+
+test("late alarms replay leader changes and stop at the decisive deadline",async()=>{
+  const {room,progress,settle} = await setup();
+  // The leader expires at 6000. The others regain 5s per move then,
+  // so deadlines 6500 and 7500 move to 8500 and 10000. B already spent 500ms.
+  Object.assign(progress.a,{solved:1,bankMs:1000});
+  Object.assign(progress.b,{moveAt:3000,moveMs:2500,bankMs:1000});
+  Object.assign(progress.c,{moveAt:4000,moveMs:2500,bankMs:1000});
+  const delayed=structuredClone(room);
+  settle(room,6000);
+  settle(delayed,8000);
+  assert.deepEqual(delayed,room);
+  assert.equal(room.deadline,8500);
+  assert.equal(progress.b.bankMs,500);
+  settle(room,8500);
+  settle(delayed,50000);
+  assert.deepEqual(delayed,room);
+  assert.equal(room.round.endedAt,8500);
+  assert.equal(progress.b.outAt,8500);
+  assert.equal(progress.c.outAt,undefined);
+  assert.equal(room.phase,"finished");
+});
+
+test("players expiring together share a rank regardless of participant order",async()=>{
+  const {room,progress,settle} = await setup();
+  const {roomView}=await import("../cloudflare/validation.mjs");
+  progress.b.bankMs=progress.c.bankMs=1000;
+  for(const order of [["a","b","c"],["c","a","b"]]){
+    const copy=structuredClone(room);
+    copy.round.participants=order;
+    settle(copy,400000);
+    const {ranking,endedAt}=roomView(copy,"a",new Set(),400000).round;
+    assert.equal(endedAt,6000);
+    assert.deepEqual(ranking.map(p=>[p.rank,p.outAt]),[[1,undefined],[2,6000],[2,6000]]);
+    assert.equal(ranking[0].playerId,"a");
+  }
+  progress.a.bankMs=1000;
+  settle(room,6000);
+  assert.deepEqual(roomView(room,"a",new Set(),6000).round.ranking.map(p=>p.rank),[1,1,1]);
+});
+
+for (const value of [1,2]) test("failed D1 draw is atomic on "+(value===1?"solve":"mistake"),async()=>{
+  const {room,progress,enter}=await setup();
+  const {playHeight}=await import("../cloudflare/survival.mjs");
+  const original=structuredClone(room);
+  const move={roundId:"run",revision:0,index:0,value};
+  await assert.rejects(playHeight(room,"a",move,7000,async()=>{throw Error("D1 unavailable")}),/D1 unavailable/);
+  assert.deepEqual(room,original);
+  assert.equal(await enter("a",value,8000,0),true);
+  assert.equal(await enter("a",value,8001,0),false);
+  assert.equal(progress.a.bankMs,value===1?297000:237000);
+  assert.equal(progress.a.revision,1);
+  assert.equal(progress.a.index,1);
+  assert.equal(progress.a.solved,value===1?1:0);
+  assert.equal(progress.a.mistakes,value===1?0:1);
+});
