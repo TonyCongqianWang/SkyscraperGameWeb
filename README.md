@@ -17,7 +17,8 @@ In **Assist settings**, press **Save** to apply your changes. **Cancel**, × and
 - Play 4×4 through 9×9 puzzles with pen entry, Undo, and clickable clue checks.
 - Switch between calculated candidates (**Auto domains**) and your own pencil notes (**Manual domains**). Manual notes are kept separately from pen entries.
 - Use **Puzzle import / export** to import or export puzzle strings in the desktop game's clue/grid format.
-- Create multiplayer rooms and race on the same puzzle. Hosts can grant each player separate reveal and check allowances (both default to zero). Reveal fills the selected cell; Check marks an incorrect assignment in red without changing candidate calculations.
+- In Standard multiplayer, race on the same puzzles. Hosts can grant each player separate reveal and check allowances (both default to zero). Reveal fills the selected cell; Check marks an incorrect assignment in red without changing candidate calculations.
+- In multiplayer Survival, correct heights lock in. Each move gives you 5 seconds before your 5:00 bank starts ticking down. A wrong height costs 60 seconds and sends you to another puzzle. The host can adjust all three times. Each puzzle behind the leader halves your move allowance. The last player standing wins. After elimination, use Previous and Next to watch the remaining players.
 - Open curated puzzles by ID or share them using a URL.
 - Use the game on desktop or mobile.
 
@@ -27,7 +28,7 @@ Use **Edit / create puzzle** beside Import / Export to edit clues and givens on 
 
 ## Curated puzzles
 
-Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. Training mode defaults to the public v3 bank with Easy 1–10, Medium 1–10, Hard 1–10 and Extreme 1–20. Use `?bank=v1` or `?bank=v2` for older puzzles. Multiplayer still uses its private v2 bank.
+Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. Training mode defaults to the public v3 bank with Easy 1–10, Medium 1–10, Hard 1–10 and Extreme 1–20. Use `?bank=v1` or `?bank=v2` for older puzzles. New multiplayer rooms and rematches use the private v3 bank.
 
 Each curated puzzle has a versioned ID (`<version>:<size>:<difficulty>:<original-id>`). You can enter this ID in **Import** under **Puzzle import / export** or share its `?puzzle=` URL to load the same puzzle.
 

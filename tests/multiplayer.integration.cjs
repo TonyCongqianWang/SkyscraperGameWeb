@@ -1390,7 +1390,7 @@ test("v1 rooms resume across cutover and rematch with the packed v2 bank", {time
   host.close();
   await worker.stop();
 
-  worker = await startWorker(state);
+  worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v2");
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
     {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles?bank=v1")).json(),
@@ -1427,4 +1427,79 @@ test("v1 rooms resume across cutover and rematch with the packed v2 bank", {time
   const advanced = await host.read(message => message.round?.puzzleIndex === 1);
   assert.deepEqual([started, advanced].map(message => message.round.puzzle.givens.join("")).sort(),
     ["0000000000000000", puzzle.givens]);
+});
+
+test("v3 Survival checks moves, rotates boards and supports live spectating", {timeout: 75000}, async t => {
+  const state = await mkdtemp(join(tmpdir(), "skyscraper-v3-test-"));
+  let worker, browser, a, b;
+  t.after(async () => {
+    a?.close();
+    b?.close();
+    await browser?.close();
+    await worker?.stop();
+    await rm(state, {recursive:true, force:true});
+  });
+  localWrangler(state, "d1", "migrations", "apply", "DB_V3");
+  localWrangler(state, "d1", "execute", "DB_V3", "--command",
+    `INSERT INTO puzzles_v3 VALUES
+       (4,'easy_1',1,X'${puzzle.clues}${canonical}3f3d'),
+       (4,'easy_1',2,X'${puzzle.clues}${canonical}0000');`);
+  worker = await startWorker(state);
+  assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
+    {version:"v3",categories:[{size:4,difficulty:"easy_1"}]});
+  browser = await chromium.launch({executablePath:process.env.CHROME_BIN || "/usr/bin/google-chrome",args:["--no-sandbox"]});
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(worker.url + "/multiplayer.html");
+  await page.click("#mp-create");
+  await page.waitForSelector("#mp-size:enabled");
+  const code = await page.innerText("#mp-room-code");
+  await page.click("#mp-survival");
+  assert.equal(await page.isVisible("#mp-puzzle-count"),false);
+  assert.equal(await page.innerText("#mp-bank-label"),"5:00");
+  assert.equal(await page.innerText("#mp-move-label"),"5s");
+  assert.equal(await page.innerText("#mp-penalty-label"),"−60s");
+  await page.press("#mp-size","Home");
+  await page.press("#mp-difficulty","Home");
+  await page.press("#mp-bank","Home");
+  await page.press("#mp-penalty","Home");
+  a = await client(worker.url, code, "Alice", false);
+  b = await client(worker.url, code, "Bob", false);
+  await b.read(phase("lobby"));
+  await page.click("#mp-start");
+  const initial = await a.read(phase("running"));
+  assert.equal(initial.round.targets,undefined);
+  await page.waitForSelector("#mp-budget");
+  const first = await page.evaluate(()=>mpState.round.myBoard);
+  for (let i=1;i<=3;i++) {
+    await page.locator("#board .cell").first().click();
+    await page.keyboard.press("2");
+    await page.waitForFunction(i=>mpState.round.revision===i,i);
+    if(i===1)assert.notDeepEqual(await page.evaluate(()=>mpState.round.myBoard),first);
+  }
+  await page.waitForSelector("#mp-browse-next:enabled");
+  const watched = await page.innerText("#mp-watching");
+  await page.click("#mp-browse-next");
+  assert.notEqual(await page.innerText("#mp-watching"),watched);
+  await page.click("#mp-previous-puzzle");
+  assert.equal(await page.innerText("#mp-watching"),watched);
+  await page.reload();
+  await page.waitForSelector("#mp-browse-next:enabled");
+  const target = (await page.innerText("#mp-watching")).includes("Alice") ? a : b;
+  target.send({type:"height",roundId:initial.round.id,revision:0,index:0,value:1});
+  await page.waitForFunction(()=>grid[0][0]===1);
+  assert.equal(await page.evaluate(()=>mpCanPlay()),false);
+  target.send({type:"leave"});
+  await page.waitForFunction(()=>mpState.phase==="finished");
+  assert.equal(await page.isVisible("#mp-browse"),false);
+  await page.click("#mp-next");
+  await page.click("#mp-standard");
+  await page.waitForSelector("#mp-puzzle-count");
+  await page.click("#mp-start");
+  await page.waitForFunction(()=>mpState.phase==="running");
+  assert.equal(await page.isVisible("#mp-budget"),false);
+  assert.deepEqual(errors,[]);
+  verifyPublic(a.messages,b.token);
 });

@@ -1,14 +1,17 @@
 const baseLevels = ["very_easy", "easy", "medium", "hard", "very_hard", "extreme"];
 const banks = {
+  v3: {version: "v3", table: "puzzles_v3", levels: ["easy","medium","hard","extreme"].flatMap(
+    band => Array.from({length: band === "extreme" ? 20 : 10}, (_, i) => `${band}_${i + 1}`)
+  )},
   v1: {version: "v1", table: "puzzles", levels: [...baseLevels, "extreme_plus", "extreme_plus_plus"]},
   v2: {version: "v2", table: "puzzles_v2", levels: [
     ...baseLevels, ...Array.from({length: 5}, (_, i) => `extreme_${i + 1}plus`)
   ]},
 };
-export const defaultBankVersion = env => env.PUZZLE_BANK_VERSION === "v2" ? "v2" : "v1";
+export const defaultBankVersion = env => Object.hasOwn(banks, env.PUZZLE_BANK_VERSION) ? env.PUZZLE_BANK_VERSION : "v1";
 export function puzzleBank(env, version = defaultBankVersion(env)) {
-  const bank = version === "v2" ? banks.v2 : banks.v1;
-  return {...bank, db: bank.version === "v2" ? env.DB_V2 : env.DB};
+  const bank = banks[version];
+  return {...bank, db: version === "v3" ? env.DB_V3 : bank.version === "v2" ? env.DB_V2 : env.DB};
 }
 export const json = (value, status = 200) => Response.json(value, {
   status, headers: {"Cache-Control": "no-store"}
@@ -33,7 +36,7 @@ export async function handleApi(request, env) {
 
   if (categories) {
     const requested = url.searchParams.get("bank");
-    if (requested !== null && requested !== "v1" && requested !== "v2") {
+    if (requested !== null && !Object.hasOwn(banks, requested)) {
       return json({error: "Unknown puzzle bank"}, 400);
     }
     const {version, table, levels, db} = puzzleBank(env, requested ?? undefined);

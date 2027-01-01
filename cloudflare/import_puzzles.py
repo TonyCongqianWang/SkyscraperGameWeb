@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export an SQL seed from v1 curated JSON or a private v2 JSONL.gz bank.
+"""Export an SQL seed from v1 curated JSON or a private v3 SQLite or v2 JSONL.gz bank.
 Never commit the generated SQL or private input bank. Uniqueness is inherited
 from the source curated bank; this script checks the canonical solution itself.
 """
@@ -113,13 +113,37 @@ def v2_records(puzzles):
         yield (size, level, slots[size, level], bytes.fromhex(puzzle_id[3:]),
                pack_puzzle(clues, givens, solution))
 
+def v3_records(path, limit):
+    # Use the solver's read-only decoder for both packed squares and masks.
+    from skyscraper_tools.puzzle_bank.database import PuzzleBank
+
+    with PuzzleBank(path) as bank:
+        if bank.meta.get("bank_version") != "v3" or bank.meta.get("split") != "multiplayer":
+            raise ValueError("Expected the private v3 multiplayer split")
+        for size in bank.sizes:
+            slots = Counter()
+            refs = bank.refs(size)
+            for start in range(0, len(refs), 10000):
+                batch, ratings = bank.materialize(refs[start:start + 10000])
+                for i, index in enumerate(ratings["level"]):
+                    level = bank.levels[index]
+                    if limit and slots[level] >= limit:
+                        continue
+                    puzzle = {"id": str(start + i), "clues": batch.clues[i].tolist(),
+                              "givens": batch.givens[i].tolist(),
+                              "canonical_solution": batch.solution[i].tolist()}
+                    *_, clues, givens, solution = record(puzzle, size, level, "v3")
+                    slots[level] += 1
+                    yield size, level, slots[level], pack_puzzle(clues, givens, solution)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("bank", type=Path, help="Staged v1 directory or private v2 multiplayer.jsonl.gz")
+    parser.add_argument("bank", type=Path, help="Staged v1 directory or private v3 SQLite or v2 multiplayer.jsonl.gz")
     parser.add_argument("--output", type=Path, required=True)
     sample = parser.add_mutually_exclusive_group()
     sample.add_argument("--per-category", type=int, default=100)
-    sample.add_argument("--all", action="store_true", help="Export the entire private v2 bank")
+    sample.add_argument("--all", action="store_true", help="Export the entire private bank")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if args.per_category < 1:
@@ -127,19 +151,23 @@ def main():
     rng = random.Random(args.seed)
     if args.bank.is_dir():
         if args.all:
-            parser.error("--all requires a private v2 JSONL.gz file")
+            parser.error("--all requires a private v3 SQLite or v2 JSONL.gz file")
         insert = "INSERT INTO puzzles(id,size,difficulty,clues,givens,solution) VALUES"
         conflict = "\nON CONFLICT(id) DO NOTHING"
         records = list(v1_sample(args.bank, args.per_category, rng))
         if len({r[0] for r in records}) != len(records):
             raise ValueError("Duplicate puzzle IDs")
+    elif args.bank.is_file() and args.bank.suffix == ".sqlite":
+        insert = "INSERT INTO puzzles_v3(size,difficulty,slot,payload) VALUES"
+        conflict = ""
+        records = v3_records(args.bank, None if args.all else args.per_category)
     elif args.bank.is_file() and args.bank.name.endswith(".jsonl.gz"):
         insert = "INSERT INTO puzzles_v2(size,difficulty,slot,id,payload) VALUES"
         conflict = ""
         puzzles = v2_puzzles(args.bank)
         records = v2_records(puzzles if args.all else v2_sample(puzzles, args.per_category, rng))
     else:
-        parser.error("Expected a staged v1 directory or private v2 JSONL.gz file")
+        parser.error("Expected a staged v1 directory or private v3 SQLite or v2 JSONL.gz file")
     args.output.parent.mkdir(parents=True,exist_ok=True)
     partial = args.output.with_name(args.output.name + ".partial")
     count = 0

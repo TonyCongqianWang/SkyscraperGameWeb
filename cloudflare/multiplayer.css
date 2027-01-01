@@ -165,3 +165,17 @@
 .mp-details-scroll small{display:block;color:var(--theme-muted)}
 #mp-finish-place{font-weight:750;color:var(--theme-link);text-align:center;margin:12px 0 0;min-height:36px;display:grid;place-items:center}
 #mp-finish-place[hidden]{display:none!important}
+
+#mp-modes { margin:0; padding:4px; background:var(--theme-sand); border-radius:12px }
+#mp-modes button { font-size:17px; min-height:46px; opacity:1 }
+#mp-modes button[aria-pressed=false] { background:transparent; color:inherit; border-color:transparent; box-shadow:none }
+#mp-standard-settings, #mp-survival-settings { display:grid; gap:10px; min-width:0 }
+#mp-survival-settings label { font-size:14px; font-weight:600 }
+#mp-survival-settings output { float:right; font-variant-numeric:tabular-nums }
+#mp-survival-settings input { display:block; width:100%; margin:6px 0 }
+#mp-budget:not([hidden]) {
+  display:grid; text-align:center; gap:3px; border-radius:10px; padding:9px;
+  background:var(--theme-sand); font-variant-numeric:tabular-nums; font-weight:600
+}
+#mp-budget.urgent { background:#ffe2df; color:#842515 }
+#mp-game .mp-hint-actions[hidden], #mp-game .mp-history-slot:has(#mp-history[hidden]):has(#mp-browse[hidden]):has(#show-solution[hidden]) { display:none }
