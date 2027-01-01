@@ -104,7 +104,7 @@
 /* The history, solution and browse controls share a reserved grid area.
    Inactive alternatives are invisible (and unfocusable), not removed from
    layout, so swapping them never moves Pencil, hints or Statistics. */
-#mp-game .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+#mp-game .actions:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
 #mp-game :is(.mp-main-actions,.mp-extra-actions,.mp-hint-actions){display:flex;flex-wrap:nowrap;align-items:center;gap:6px;justify-content:center}
 #mp-game .mp-history-slot{display:grid;grid-template-columns:max-content;align-items:stretch}
 #mp-game .actions .mp-history-slot > *{grid-area:1/1;min-width:0}
