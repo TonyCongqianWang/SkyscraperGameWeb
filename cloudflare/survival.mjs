@@ -1,3 +1,5 @@
+// 500 ms of feedback plus a blank frame. Only the server sets the reveal time.
+export const transitionMs = 550;
 export const defaults = {bankSeconds:300, moveSeconds:5, penaltySeconds:60};
 
 export function validMode(settings) {
@@ -49,6 +51,9 @@ function updateAllowances({round, settings}, ids, now) {
 export function settle(room, now, end = false) {
   if (room.phase !== "running") return;
   const {round} = room;
+  for (const p of Object.values(round.progress)) {
+    if (p.transition && p.moveAt <= now) delete p.transition;
+  }
   let ids = survivors(round);
   let at = now;
   while (ids.length > 1) {
@@ -66,7 +71,11 @@ export function settle(room, now, end = false) {
     // A move, mistake or forfeit may also change the lead.
     updateAllowances(room, ids, now);
     if (!end) {
-      room.deadline = Math.ceil(Math.min(...ids.map(id => deadline(round.progress[id]))));
+      // Wake to reveal the board even if nobody sends another move.
+      room.deadline = Math.ceil(Math.min(...ids.map(id => {
+        const p = round.progress[id];
+        return p.transition ? p.moveAt : deadline(p);
+      })));
       return;
     }
     at = now;
@@ -76,18 +85,20 @@ export function settle(room, now, end = false) {
   room.deadline = Math.ceil(at + 86_400_000);
 }
 
-export async function playHeight(room, id, message, now, draw) {
+export async function playHeight(room, id, message, now, draw, readyAt = () => now) {
   const {round, settings} = room;
   const current = round.progress[id];
   const {index, value} = message;
   if (room.phase !== "running" || message.roundId !== round.id || !current ||
-      current.outAt != null || message.revision !== current.revision ||
+      current.outAt != null || now < current.moveAt || now >= deadline(current) ||
+      message.revision !== current.revision ||
       !Number.isInteger(index) || current.board[index] !== 0 ||
       !Number.isInteger(value) || value < 1 || value > current.puzzle.size) return false;
 
   // Stage the move until any required D1 draw succeeds. A retry must
   // still see the original revision, bank, board and score.
   const p = {...current, board:current.board.slice()};
+  delete p.transition;
   p.bankMs = bankAt(p, now);
   p.moveAt = now;
   p.revision++;
@@ -104,14 +115,21 @@ export async function playHeight(room, id, message, now, draw) {
     p.puzzle = await draw(p.puzzle);
     p.board = Array.from(p.puzzle.givens, Number);
     p.index++;
-    p.startedAt = now;
+    if (!correct) {
+      // Keep the old public board on screen until the fixed reveal. A
+      // reconnect or spectator must not get an early look at the next one.
+      const {puzzle,board,index,startedAt} = current;
+      p.transition = {puzzle,board,index,startedAt};
+      p.moveAt = Math.max(now,readyAt()) + transitionMs;
+    }
+    p.startedAt = p.moveAt;
   }
   round.progress[id] = p;
   settle(room, now);
   return true;
 }
 
-export function survivalView(room, id, publicPuzzle) {
+export function survivalView(room, id, publicPuzzle, now) {
   const {round, phase} = room;
   const live = phase !== "countdown";
   const progress = round.progress[id];
@@ -127,9 +145,12 @@ export function survivalView(room, id, publicPuzzle) {
     entry.rank = i && !compare(ranking[i-1], entry) ? ranking[i-1].rank : i+1;
   });
   function board(playerId) {
-    const p = round.progress[playerId];
+    const current = round.progress[playerId];
+    const waiting = current.transition && (round.endedAt ?? now) < current.moveAt;
+    const p = waiting ? current.transition : current;
     return {playerId, puzzle:publicPuzzle(p.puzzle), myBoard:p.board,
-      puzzleIndex:p.index, puzzleStartedAt:p.startedAt, revision:p.revision};
+      puzzleIndex:p.index, puzzleStartedAt:p.startedAt, revision:current.revision,
+      ...(waiting && phase==="running" ? {transitionUntil:current.moveAt} : {})};
   }
   return {id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
     participants:round.participants, results:[], ranking, eliminated:progress?.outAt != null,

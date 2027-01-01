@@ -61,7 +61,7 @@ async function startWorker(state, ...args) {
 }
 
 const supportedBanks = ["v1","v2","v3"];
-async function client(base, room, name, create, token = randomUUID(), origin = base, legacy = false) {
+async function client(base, room, name, create, token = randomUUID(), origin = base, legacy = false, survivalProtocol = legacy ? 0 : 1) {
   const socket = new WebSocket(base.replace(/^http/, "ws") + "/api/rooms/" + room + "/ws", {origin});
   const messages = [];
   socket.on("message", data => {
@@ -71,7 +71,7 @@ async function client(base, room, name, create, token = randomUUID(), origin = b
   await once(socket, "open");
   socket.on("error", () => {});
   const send = message => socket.send(JSON.stringify(message));
-  send({type: "hello", token, name, create, bankAware: true, supportedBanks:legacy?undefined:supportedBanks});
+  send({type: "hello", token, name, create, bankAware: true, survivalProtocol, supportedBanks:legacy?undefined:supportedBanks});
   return {
     token, socket, send, close: () => socket.terminate(), mark: () => messages.length,
     messages,
@@ -1396,9 +1396,18 @@ test("v1 and v2 rooms survive cutovers and require compatible clients on rematch
     {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles?bank=v1")).json(),
     {version: "v1", categories: [{size: 4, difficulty: "extreme_plus"}]});
-  const newHost = await client(worker.url, code(), "New Host", true);
-  try { assert.equal((await newHost.read(phase("lobby"))).bankVersion, "v2"); }
-  finally { newHost.close(); }
+  const legacyCode = code();
+  const oldHost = await client(worker.url, legacyCode, "Old Host", true, randomUUID(), worker.url, true);
+  const capable = await client(worker.url, legacyCode, "Guest", false);
+  try {
+    assert.equal((await oldHost.read(phase("lobby"))).bankVersion,"v2");
+    await capable.read(phase("lobby"));
+    const options = {...settings, difficulty:"extreme_5plus"};
+    oldHost.send({type:"start",settings:{...options,mode:"survival"}});
+    await oldHost.read(failed("Refresh this page to play Survival"));
+    oldHost.send({type:"start",settings:options});
+    await oldHost.read(phase("countdown"));
+  } finally { oldHost.close(); capable.close(); }
 
   host = await client(worker.url, legacyRoom, "Host", false, token);
   const resumed = await host.read(phase("running"));
@@ -1500,6 +1509,10 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   await b.read(phase("lobby"));
   await page.click("#mp-start");
   const initial = await a.read(phase("running"));
+  // A v3-capable page without the Survival protocol cannot replace a player.
+  const stale = await client(worker.url, code, "Alice", false, a.token, worker.url, false, 0);
+  try { await stale.read(failed("Refresh this page to play Survival")); }
+  finally { stale.close(); }
   assert.equal(initial.round.targets,undefined);
   await page.waitForSelector("#mp-budget");
   const cell=page.locator("#board .cell").first();
@@ -1511,6 +1524,27 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
     return {you,id:round.id,revision:round.revision,index:round.puzzleIndex,
       board:grid.flat(),eliminated:round.eliminated,deadline:moveAt+moveMs+bankMs};
   });
+  // A direct socket cannot play ahead. Replacing the socket must keep the
+  // same deadline and old board, even with no browser animation running.
+  const attempt={type:"height",roundId:initial.round.id,revision:0,index:0,value:2};
+  a.send(attempt);
+  const paused=await a.read(m=>m.round?.transitionUntil);
+  const until=paused.round.transitionUntil;
+  assert.deepEqual(paused.round.myBoard,initial.round.myBoard);
+  assert.equal(paused.round.puzzleIndex,0);
+  const early={...attempt,revision:1,value:1};
+  a.send(early);
+  await a.read(failed("Move unavailable"));
+  const old=a;
+  a=await client(worker.url,code,"Alice",false,old.token);
+  old.close();
+  const resumed=await a.read(phase("running"));
+  assert.equal(resumed.round.transitionUntil,until);
+  assert.equal(resumed.round.revision,1);
+  assert.equal(resumed.round.ranking.find(p=>p.playerId===resumed.you).bankMs,40000);
+  const revealed=await a.read(m=>m.round?.puzzleIndex===1);
+  assert.ok(revealed.serverNow>=until);
+  assert.equal(revealed.round.ranking.find(p=>p.playerId===resumed.you).moveAt,until);
   const before=await snapshot();
   await page.evaluate(()=>mpSocket.close());
   await page.waitForFunction(()=>!mpConnected);
@@ -1540,7 +1574,7 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
     assert.equal(await cell.innerText(),"2");
     assert.ok(await cell.evaluate(e=>e.classList.contains("mp-wrong")));
     assert.equal(await page.locator("#mp-budget").evaluate(e=>getComputedStyle(e).animationName),"mistake-pulse");
-    await page.waitForFunction(()=>!mistakeFlash);
+    await page.waitForFunction(()=>!mistakeFlash&&!mpState.round.transitionUntil);
     if(i===1){
       assert.notDeepEqual(await page.evaluate(()=>mpState.round.myBoard),first);
       assert.match(await page.innerText("#status"),/Wrong height/);
@@ -1555,7 +1589,7 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   await page.reload();
   await page.waitForSelector("#mp-browse-next:enabled");
   const target = (await page.innerText("#mp-watching")).includes("Alice") ? a : b;
-  target.send({type:"height",roundId:initial.round.id,revision:0,index:0,value:1});
+  target.send({type:"height",roundId:initial.round.id,revision:target===a?1:0,index:0,value:1});
   await page.waitForFunction(()=>grid[0][0]===1);
   assert.equal(await page.evaluate(()=>mpCanPlay()),false);
   target.send({type:"leave"});
@@ -1567,6 +1601,23 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   await page.click("#mp-start");
   await page.waitForFunction(()=>mpState.phase==="running");
   assert.equal(await page.isVisible("#mp-budget"),false);
+
+  // Ending a live transition must not reveal the queued board later.
+  await page.click("#mp-end");
+  await page.click("#mp-next");
+  await page.click("#mp-survival");
+  await page.click("#mp-start");
+  await page.waitForFunction(()=>mpState.phase==="running");
+  await cell.click();
+  await page.keyboard.press("2");
+  await page.waitForFunction(()=>!!mistakeFlash);
+  await page.evaluate(()=>document.getElementById("mp-end").click());
+  await page.waitForFunction(()=>mpState.phase==="finished");
+  const finalBoard=await snapshot();
+  await delay(650);
+  assert.deepEqual(await snapshot(),finalBoard);
+  assert.ok(await page.isVisible("#board"));
+  assert.equal(await page.locator("#board .mp-wrong,#mp-budget.mistake").count(),0);
   assert.deepEqual(errors,[]);
   verifyPublic(a.messages,b.token);
 });

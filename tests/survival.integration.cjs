@@ -191,9 +191,12 @@ test("cancel loading, ignore late results and retry the same record",async t=>{
  assert.equal(await p.innerText("#countdown"),"2");
  await p.clock.fastForward(2000);
  await p.evaluate(()=>window.delayLoad=true);
- await p.clock.fastForward(65000);
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("2");
+ await p.clock.runFor(550);
  assert.equal(await p.evaluate(()=>survival.lives),2);
  await end(p);
+ assert.ok(await p.isVisible("#board"));
  await p.click("#survival-exit");
  await p.evaluate(()=>releaseLoad());
  await p.clock.fastForward(80000);
@@ -249,7 +252,7 @@ test("regular links and imported IDs round-trip for every bank",async t=>{
  }
 });
 
-test("the reserve carries over a solve and the last timeout closes confirmation",async t=>{
+test("a solve carries the bank forward and the first timeout ends the run",async t=>{
  const p=await game(t);
  await start(p,"Light");
  await p.clock.fastForward(3000);
@@ -262,17 +265,91 @@ test("the reserve carries over a solve and the last timeout closes confirmation"
  assert.equal(await p.innerText("#partial-score"),"0.0000");
  assert.equal(await p.innerText("#bank-time"),"58.0s");
  assert.ok(await p.isHidden("#countdown"));
- await p.clock.fastForward(63000);
- assert.equal(await p.innerText("#bank-time"),"60.0s");
- await p.clock.fastForward(65000);
- assert.equal(await p.innerText("#lives"),"1 / 3");
  await p.click("#survival-end");
- await p.clock.fastForward(65000);
+ await p.clock.fastForward(63000);
  assert.ok(await p.isHidden("#end-dialog"));
- assert.equal(await p.innerText("#lives"),"0 / 3");
+ assert.equal(await p.innerText("#lives"),"3 / 3");
+ assert.match(await p.innerText("#survival-message"),/Time expired.*1 solved/);
  assert.ok(await p.isVisible("#survival-again"));
  assert.ok(await p.isVisible("#survival-exit"));
- assert.equal(await p.evaluate(()=>requests.length),4);
+ assert.equal(await p.evaluate(()=>requests.length),2);
+});
+
+test("a throttled late correct height cannot rescue the run or change partial scores",async t=>{
+ const p=await game(t);
+ await start(p,"Off");
+ await p.clock.fastForward(3000);
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("1");
+ await p.locator(".cell").nth(1).click();
+ await p.evaluate(()=>clearInterval(survival.timer));
+ await p.clock.fastForward(65001);
+ await p.keyboard.press("2");
+ assert.match(await p.innerText("#survival-message"),/Time expired.*0.1250 partial/);
+ assert.deepEqual(await p.evaluate(()=>[grid[0][1],survival.lives,survival.bank,requests.length]),[0,3,0,1]);
+ assert.ok(await p.isVisible("#survival-again"));
+});
+
+test("ending after a failed first draw restores board visibility",async t=>{
+ const p=await game(t);
+ await p.evaluate(()=>window.failOnce=true);
+ await start(p,"Off");
+ await p.locator("#survival-retry").waitFor();
+ await end(p);
+ assert.ok(await p.isVisible("#board"));
+ assert.equal(await p.evaluate(()=>mistakeFlash),null);
+ await p.click("#survival-exit");
+ assert.ok(await p.isVisible("#board"));
+});
+
+test("mistake feedback, a failed load and a delayed retry take no playable time",async t=>{
+ const p=await game(t);
+ await start(p,"Off");
+ await p.clock.fastForward(3000);
+ await p.clock.fastForward(8000);
+ await p.evaluate(()=>window.failOnce=true);
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("2");
+ await p.clock.runFor(550);
+ await p.locator("#survival-retry").waitFor();
+ assert.ok(await p.isVisible("#board"));
+ assert.equal(await p.locator("#board .mp-wrong").count(),0);
+ assert.equal(await p.evaluate(()=>grid[0][0]),0);
+ await p.clock.fastForward(90000);
+ await p.evaluate(()=>window.delayLoad=true);
+ await p.click("#survival-retry");
+ await p.clock.fastForward(9000);
+ await p.evaluate(()=>releaseLoad());
+ assert.deepEqual(await p.evaluate(()=>[survival.lives,survival.bank,survival.playing]),[2,60000,true]);
+ assert.equal(await p.innerText("#move-time"),"5.0s");
+ await p.evaluate(()=>{window.delayLoad=false;window.failOnce=true});
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("2");
+ await p.clock.runFor(550);
+ await p.locator("#survival-retry").waitFor();
+ await end(p);
+ assert.ok(await p.isVisible("#board"));
+ assert.equal(await p.innerText("#lives"),"1 / 3");
+});
+
+test("last mistake ends immediately and replay cancels its visual feedback",async t=>{
+ const p=await game(t);
+ await p.click("#survival-open");
+ await p.fill("#run-lives","1");
+ await p.click("#survival-start");
+ await p.clock.fastForward(3000);
+ await p.locator(".cell").first().click();
+ await p.keyboard.press("2");
+ assert.match(await p.innerText("#survival-message"),/No lives left/);
+ assert.ok(await p.isVisible("#board .mp-wrong"));
+ await p.click("#survival-again");
+ await p.clock.runFor(600);
+ assert.ok(await p.isHidden("#board"));
+ assert.ok(await p.isVisible("#countdown"));
+ assert.equal(await p.evaluate(()=>requests.length),2);
+ await p.clock.fastForward(2400);
+ assert.ok(await p.isVisible("#board"));
+ assert.equal(await p.locator("#board .mp-wrong").count(),0);
 });
 
 test("older API deployments still allow regular play but cannot start Survival",async t=>{
@@ -420,9 +497,8 @@ test("digits-only settings and a separate assist choice apply to the run and rep
   await p.clock.fastForward(3500);
   assert.equal(await p.innerText("#bank-time"),"6.5s");
   await p.clock.fastForward(6500);
-  assert.equal(await p.innerText("#lives"),"1 / 2");
-  assert.equal(await p.innerText("#bank-time"),"8.0s");
-  await end(p);
+  assert.equal(await p.innerText("#lives"),"2 / 2");
+  assert.match(await p.innerText("#survival-message"),/Time expired/);
   if(i===0)await p.click("#survival-again");
  }
  await p.click("#survival-exit");
@@ -528,7 +604,7 @@ test("confirmation reconciles a throttled clock exactly once without fetching",a
   await p.clock.fastForward(elapsed);
   await p.click("#end-confirm");
   assert.equal(await p.innerText("#partial-score"),"0.1250");
-  assert.equal(await p.innerText("#lives"),elapsed===65000?"2 / 3":"3 / 3");
+  assert.equal(await p.innerText("#lives"),"3 / 3");
   assert.equal(await p.evaluate(()=>requests.length),elapsed===65000?2:1);
   if(elapsed<65000)await p.click("#survival-again");
  }
@@ -546,9 +622,12 @@ test("held shortcuts cannot alter Training or the next Survival board",async t=>
  await p.keyboard.up("t");
  await p.keyboard.up("u");
  assert.equal(await p.evaluate(()=>pencilMode),false);
+ await p.locator(".cell").first().click();
  await p.click("#pencil");
+ await p.locator(".cell").first().focus();
  await p.keyboard.down("t");
- await p.clock.fastForward(65000);
+ await p.keyboard.press("2");
+ await p.clock.runFor(550);
  await p.keyboard.up("t");
  assert.deepEqual(await p.evaluate(()=>[survival.lives,pencilMode]),[2,false]);
  await end(p);

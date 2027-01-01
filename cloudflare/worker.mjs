@@ -8,6 +8,7 @@ const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
 const JOIN_TIMEOUT = 15_000;
 const MAX_PLAYERS = 24;
+const survivalRefresh = "Refresh this page to play Survival";
 const assistModes = ["off", "light", "full"];
 const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true, reveals: 0, checks: 0, puzzleCount: 1};
 const validSettings = (s, levels) => s && validMode(s) && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
@@ -109,10 +110,14 @@ export class GameRoom extends DurableObject {
     const online = this.online(exclude);
     const now = Date.now();
     for (const ws of this.sockets(exclude)) {
-      const {playerId, v3} = ws.deserializeAttachment() ?? {};
+      const {playerId, v3, survival} = ws.deserializeAttachment() ?? {};
       if (!playerId) continue;
       if (this.room.bankVersion === "v3" && !v3) {
         ws.close(4003, "Refresh this page to play with the current puzzle bank");
+        continue;
+      }
+      if (this.room.settings.mode === "survival" && !survival) {
+        ws.close(4003, survivalRefresh);
         continue;
       }
       send(ws, roomView(this.room, playerId, online, now));
@@ -187,6 +192,8 @@ export class GameRoom extends DurableObject {
     if (!legacyV2 && !supportsBank(message, bankVersion)) {
       throw new RoomError("Refresh this page to play with the current puzzle bank");
     }
+    const survival = message.survivalProtocol === 1;
+    if (room?.settings.mode === "survival" && !survival) throw new RoomError(survivalRefresh);
     if (room?.round && room.settings.mode === "survival" &&
         !room.round.participants.includes(player?.id)) {
       throw new RoomError("Join Survival before the round starts");
@@ -233,7 +240,7 @@ export class GameRoom extends DurableObject {
         other.close(4001, "Replaced connection");
       }
     }
-    ws.serializeAttachment({playerId: player.id, v3: supportsBank(message, "v3")});
+    ws.serializeAttachment({playerId: player.id, survival, v3: supportsBank(message, "v3")});
     // A joining/reconnecting player can recover its last committed receipt.
     // Other sockets receive the ordinary state, without hint results.
     send(ws, roomView(this.room, player.id, this.online(), Date.now(), true));
@@ -250,6 +257,7 @@ export class GameRoom extends DurableObject {
     const host = playerId === room.host;
     const round = room.round;
     if (round && room.settings.mode === "survival") {
+      if (!ws.deserializeAttachment().survival) throw new RoomError(survivalRefresh);
       if (room.phase === "running" && receivedAt >= room.deadline) {
         settle(room, receivedAt);
         await this.save(structuredClone(room));
@@ -259,7 +267,7 @@ export class GameRoom extends DurableObject {
         const accepted = await playHeight(room, playerId, message, receivedAt, async previous => {
           const [next] = await this.draw(room, 1, previous.slot);
           return next;
-        });
+        }, Date.now);
         if (!accepted) throw new RoomError("Move unavailable");
         await this.save(room);
         this.broadcast();
@@ -290,6 +298,7 @@ export class GameRoom extends DurableObject {
           puzzleCount: message.settings.puzzleCount ?? 1
         };
         if (message.settings.mode === "survival") {
+          if (!ws.deserializeAttachment().survival) throw new RoomError(survivalRefresh);
           Object.assign(room.settings, {mode:"survival", puzzleCount:1, reveals:0, checks:0, deadEndDetection:false});
           for (const key of Object.keys(defaults)) room.settings[key] = message.settings[key] ?? defaults[key];
         }
@@ -460,6 +469,13 @@ export class GameRoom extends DurableObject {
   async startRound(room, ws) {
     const puzzles = await this.draw(room, room.settings.puzzleCount ?? 1);
     const online = this.online();
+    if (room.settings.mode === "survival") {
+      for (const socket of this.sockets()) {
+        const session = socket.deserializeAttachment();
+        if (session?.playerId && !session.survival)
+          throw new RoomError("All players must refresh their pages before starting Survival");
+      }
+    }
     if (room.settings.mode === "survival" && online.size < 2)
       throw new RoomError("Survival needs at least two connected players");
     if (ws.readyState !== 1) throw new RoomError("Host disconnected");

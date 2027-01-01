@@ -92,9 +92,14 @@ English letters, spaces, hyphens, and underscores. Leading and trailing spaces
 are trimmed.
 
 Survival requires at least two connected players. Join before countdown.
+Clients advertise `survivalProtocol: 1` on connection, separately from
+their supported puzzle banks. Older clients can still play Standard.
 The server checks each height, locks correct entries and switches puzzles
 on a solve or mistake. Time beyond the move allowance drains the bank.
-Mistakes also deduct the configured penalty. The allowance halves for each
+A mistake deducts the configured penalty once. After drawing the next puzzle,
+the server reserves 550 ms for feedback and a blank frame. It withholds the
+new board and rejects moves until that player's fixed reveal time. Reconnecting
+does not extend the pause. The allowance halves for each
 solve behind the leading active player. Disconnects leave clocks running,
 and leaving forfeits the round. Only eliminated players receive other live
 boards for spectating. The last survivor wins, with other places assigned

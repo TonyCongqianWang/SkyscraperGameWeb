@@ -53,7 +53,13 @@ function mpFinishMessage(s=mpState){
  const rank=s?.round?.ranking?.find(r=>r.playerId===s.you)?.rank;
  return rank?mpFinishLabel(rank):"Finished";
 }
-function mpCanPlay(){return !mistakeFlash&&(!mpSurviving()||mpConnected&&!mpState.round?.eliminated)&&mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.puzzleIndex===mpPuzzleIndex&&mpState.round.participants.includes(mpState.you)&&!mpResult()&&!mpState.round.puzzleFinished&&!mpPending&&!mpHintPending&&!mpAdvancePending;}
+function mpCanPlay(){
+ const round=mpState?.round;
+ if(mistakeFlash||mpState?.phase!=="running"||!round)return false;
+ if(mpSurviving()&&(!mpConnected||round.eliminated||round.transitionUntil))return false;
+ return round.id===mpRoundId&&round.puzzleIndex===mpPuzzleIndex&&round.participants.includes(mpState.you)&&
+  !mpResult()&&!round.puzzleFinished&&!mpPending&&!mpHintPending&&!mpAdvancePending;
+}
 function mpShouldAdvance(){return mpState?.phase==="running"&&mpState.round.id===mpRoundId&&mpState.round.puzzleIndex===mpPuzzleIndex&&!!mpState.round.puzzleFinished&&!mpResult();}
 function mpAdvance(){
  if(!mpShouldAdvance()||mpAdvancePending)return;
@@ -441,7 +447,10 @@ function mpRenderRoom(){
 function mpOnState(s,reconnected){
  const old=mpState,wasPlayable=mpCanPlay();
  const sameRound=old?.round?.id===s.round?.id;
- if(!sameRound){cancelMistakeFlash();mpAttempt=null;}
+ if(!sameRound||old?.phase!==s.phase||reconnected){
+  cancelMistakeFlash();
+  if(!sameRound||reconnected)mpAttempt=null;
+ }
  if(!sameRound||old?.phase!==s.phase){mpDraft=null;mpHintPending=false;clearCooldown();}
  if(s.host!==s.you)mpDraft=null;
  if(sameRound&&s.round?.puzzleIndex!==mpPuzzleIndex&&!mpResult(s))mpSave();
@@ -492,7 +501,7 @@ function mpOpen(create=false){
  const gen=++mpGen;clearTimeout(mpRetry);clearInterval(mpPing);
  const url=new URL("/api/rooms/"+mpRoom+"/ws",location.href);url.protocol=location.protocol==="https:"?"wss:":"ws:";
  const ws=new WebSocket(url);mpSocket=ws;mpCreate=create;mpConnected=false;mpStatus("Connecting…");
- ws.onopen=()=>{if(gen!==mpGen)return;mpSend({type:"hello",token:mpToken,name:mpName,create,bankAware:true,supportedBanks:mpSupportedBanks});mpPing=setInterval(()=>{if(ws.readyState===1)ws.send("ping");},30000);};
+ ws.onopen=()=>{if(gen!==mpGen)return;mpSend({type:"hello",token:mpToken,name:mpName,create,survivalProtocol:1,bankAware:true,supportedBanks:mpSupportedBanks});mpPing=setInterval(()=>{if(ws.readyState===1)ws.send("ping");},30000);};
  ws.onmessage=e=>{
   if(gen!==mpGen||e.data==="pong")return;
   let m;try{m=JSON.parse(e.data);}catch{return;}
@@ -509,7 +518,7 @@ function mpOpen(create=false){
    if(mpCanPlay()&&!mpRejected&&isSolved())mpSubmit();
   }else if(m.type==="error"||m.type==="submission"){
    mpAttempt=null;mpPending=false;mpHintPending=false;mpAdvancePending=false;mpRejected=m.type==="submission";mpStatus(m.error||"Request rejected");
-   if(!$("mp-game").hidden){render();setStatus(m.error||"Submission rejected");}
+   if(!$("mp-game").hidden&&!mistakeFlash){render();setStatus(m.error||"Submission rejected");}
   }
  };
  ws.onclose=e=>{
@@ -622,18 +631,23 @@ function mpSpectate(direction){
  mpTick();
 }
 function mpRenderSurvival(old,reconnected=false){
- if(mistakeFlash)return;
  const s=mpState,round=s.round,previous=old?.round;
+ if(mistakeFlash){
+  if(!round.eliminated||previous?.eliminated)return;
+  cancelMistakeFlash();
+ }
  const target=round.targets?.find(p=>p.playerId===mpWatching)??round.targets?.[0]??round;
  const player=round.ranking.find(r=>r.playerId===target.playerId);
  const self=round.ranking.find(r=>r.playerId===s.you);
  const prior=previous?.id===round.id&&previous.ranking.find(r=>r.playerId===s.you);
- const missed=prior&&self.mistakes>prior.mistakes;
+ const missed=prior&&(self.mistakes>prior.mistakes||!!previous.transitionUntil);
  const solved=prior&&self.completed>prior.completed;
+ let finalMistake;
  if(mpAttempt&&previous?.revision!==round.revision){
   const {index,value}=mpAttempt;
   mpAttempt=null;
-  if(missed){
+  if(missed&&s.phase==="finished")finalMistake={index,value};
+  else if(missed){
    $("mp-budget").hidden=false;
    return flashMistake($("mp-budget"),index,value,()=>{
     mpRenderSurvival(old);
@@ -641,6 +655,9 @@ function mpRenderSurvival(old,reconnected=false){
    });
   }
  }
+ // A server snapshot releases the next board. A reconnect never replays
+ // the pulse or unlocks an old board while the reveal is outstanding.
+ $("board").classList.toggle("mistake-blank",!!round.transitionUntil);
  const watching=target.playerId!==s.you;
  const change=mpRoundId!==round.id||mpWatching!==target.playerId||mpPuzzleIndex!==target.puzzleIndex||!old;
  mpWatching=target.playerId;
@@ -660,9 +677,12 @@ function mpRenderSurvival(old,reconnected=false){
  $("mp-watching").textContent=(watching?"Eliminated · Watching "+player.name:"Survival")+" · "+player.completed+" solved";
  if(s.phase==="finished"){
   closePicker();render();
+  if(finalMistake)flashMistake($("mp-budget"),finalMistake.index,finalMistake.value);
   setStatus(mpFinishLabel(self.rank)+" · "+self.completed+" solved · "+self.mistakes+" mistakes");
  }else if(watching){
   setStatus("Use Previous and Next to watch another player.");
+ }else if(round.transitionUntil){
+  setStatus("Wrong height · Next puzzle…");
  }else if(reconnected){
   setStatus("Reconnected. Continue solving.");
  }else if(change){
