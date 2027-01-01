@@ -875,6 +875,10 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
     assert.equal(await bob.locator("#board .cell").count(), 0);
     await bob.locator("#mp-game").waitFor();
     await alice.locator("#mp-game").waitFor();
+    for(const page of [alice,bob]){
+      assert.ok(await page.locator("#mp-game .mp-main-actions").isVisible());
+      assert.ok(await page.locator("#editor-actions").isHidden(),"Singleplayer editor must stay hidden during multiplayer");
+    }
     assert.equal(await alice.evaluate(() => selected), -1);
     assert.equal(await alice.locator("#board .cell:focus").count(), 0);
     // A touch clue before selection also establishes the top-left Tab stop.
