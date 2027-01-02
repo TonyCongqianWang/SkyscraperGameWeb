@@ -17,7 +17,8 @@ In **Assist settings**, press **Save** to apply your changes. **Cancel**, × and
 - Play 4×4 through 9×9 puzzles with pen entry, Undo, and clickable clue checks.
 - Switch between calculated candidates (**Auto domains**) and your own pencil notes (**Manual domains**). Manual notes are kept separately from pen entries.
 - Use **Puzzle import / export** to import or export puzzle strings in the desktop game's clue/grid format.
-- Create multiplayer rooms and race on the same puzzle. Hosts can grant each player separate reveal and check allowances (both default to zero). Reveal fills the selected cell; Check marks an incorrect assignment in red without changing candidate calculations.
+- In Standard multiplayer, race on the same puzzles. Hosts can grant each player separate reveal and check allowances (both default to zero). Reveal fills the selected cell; Check marks an incorrect assignment in red without changing candidate calculations.
+- In multiplayer Survival, correct heights lock in. Each move gives you 5 seconds before your 5:00 bank starts ticking down. A wrong height costs 60 seconds and sends you to another puzzle. Your clock pauses for the mistake animation while other players keep playing. The host can adjust all three times. Each puzzle behind the leader halves your move allowance. The last player standing wins. After elimination, use Previous and Next to watch the remaining players.
 - Open curated puzzles by ID or share them using a URL.
 - Use the game on desktop or mobile.
 
@@ -27,7 +28,7 @@ Use **Edit / create puzzle** beside Import / Export to edit clues and givens on 
 
 ## Curated puzzles
 
-Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. Training mode defaults to the public v3 bank with Easy 1–10, Medium 1–10, Hard 1–10 and Extreme 1–20. Use `?bank=v1` or `?bank=v2` for older puzzles. Multiplayer still uses its private v2 bank.
+Curated puzzles are supplied by [SkyscraperSolver](https://github.com/TonyCongqianWang/SkyscraperSolver), with sizes 4–9. Training mode defaults to the public v3 bank with Easy 1–10, Medium 1–10, Hard 1–10 and Extreme 1–20. Use `?bank=v1` or `?bank=v2` for older puzzles. New multiplayer rooms and rematches use the private v3 bank.
 
 Each curated puzzle has a versioned ID (`<version>:<size>:<difficulty>:<original-id>`). You can enter this ID in **Import** under **Puzzle import / export** or share its `?puzzle=` URL to load the same puzzle.
 
@@ -41,7 +42,7 @@ The setup starts with your training assist mode. Choose **Change**, select Off, 
 
 Enter lives, seconds per move and bank seconds using digits only. Defaults are 3 lives, 5 seconds per move and a 60-second bank. You need at least one life. Set either timer to zero to use the other timer alone. After a run, **Play again** reuses the same settings. **Change settings** opens setup with the previous choices. Cancel or Escape returns to the results. The first board counts down from three after loading. The clock starts after the board renders and the countdown finishes. Ending during loading or the countdown keeps the unrevealed puzzle hidden.
 
-Correct heights lock in place and restart the move timer. Spare seconds do not accumulate. Extra time drains the bank. Pencil notes leave the clock alone. Once assist accepts a pen entry, it must match the canonical solution. A mismatch or timeout costs one life and starts a fresh board with a full bank if you have lives left. Solving a board carries your remaining bank forward.
+Correct heights lock in place and restart the move timer. Spare seconds do not accumulate. Extra time drains the bank. Pencil notes leave the clock alone. Once assist accepts a pen entry, it must match the canonical solution. A wrong height costs one life. If you have lives left, the next puzzle starts with a full bank. Feedback and loading take no time off either clock. Losing the last life or exhausting both timers ends the run immediately. A timeout preserves unused lives and counts progress on the final board. Solving a board carries your remaining bank forward.
 
 The first row above the board shows lives and both timers. The second shows solved puzzles and the tiebreak score.
 

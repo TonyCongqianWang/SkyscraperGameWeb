@@ -41,6 +41,10 @@
       <p>Room code <strong id="mp-room-code"></strong></p>
       <button id="mp-invite" class="primary mp-secondary" type="button">Copy invite link</button>
     </div>
+    <div class="mp-buttons" id="mp-modes" role="group" aria-label="Round mode">
+      <button id="mp-standard" class="primary" type="button" aria-pressed="true">Standard</button>
+      <button id="mp-survival" class="primary" type="button" aria-pressed="false">Survival</button>
+    </div>
     <div class="mp-room-body">
       <section class="mp-settings" aria-labelledby="mp-settings-heading">
         <h3 id="mp-settings-heading">Round settings</h3>
@@ -63,6 +67,19 @@
             <label><input type="radio" name="mp-assist-mode" value="off" checked><span>Off</span></label>
           </div>
         </fieldset>
+        <div id="mp-survival-settings" hidden>
+          <label>Time bank <output id="mp-bank-label">5:00</output>
+            <input id="mp-bank" type="range" min="15" max="900" step="15" value="300">
+          </label>
+          <label>Time per move <output id="mp-move-label">5s</output>
+            <input id="mp-move" type="range" min="1" max="30" value="5">
+          </label>
+          <label>Mistake penalty <output id="mp-penalty-label">−60s</output>
+            <input id="mp-penalty" type="range" min="5" max="300" step="5" value="60">
+          </label>
+          <p class="sub">A wrong height costs time and switches puzzles. Your clock pauses during the switch. Each puzzle behind the leader halves your move time. When it runs out, your bank ticks down. Last player standing wins.</p>
+        </div>
+        <div id="mp-standard-settings">
         <div class="mp-assist">
           <span id="mp-dead-ends-label">Dead-end detection</span>
           <button id="mp-dead-ends" type="button" role="switch" aria-checked="true" aria-labelledby="mp-dead-ends-label" disabled>
@@ -92,6 +109,7 @@
           </div>
         </div>
         <p class="sub mp-hint-note">Hints are shared across puzzles in a round. 0 disables a hint; enter up to 999.</p>
+        </div>
         <hr class="mp-setting-divider">
         <button id="mp-start" class="primary" type="button" hidden>Start round</button>
         <div id="mp-grants" class="mp-grants" hidden><span>Grant to every player</span><div><button id="mp-grant-check" type="button">+1 Check</button><button id="mp-grant-reveal" type="button">+1 Reveal</button></div></div>

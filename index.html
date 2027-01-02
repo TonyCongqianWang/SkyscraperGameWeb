@@ -426,6 +426,16 @@ body.surviving .actions:has(#domains:is(:hover,:focus)) ~ #assist-lock{display:b
 #survival-bar:not([hidden]){display:grid;gap:5px;padding:8px;background:var(--theme-sand);border-radius:9px;font-size:14px;font-variant-numeric:tabular-nums}
 #survival-bar > div{display:flex;justify-content:center;gap:clamp(6px,2vw,16px);text-align:center;overflow-wrap:anywhere}
 #survival-bar.urgent{background:#ffe2df;color:#842515}
+#board.mistake-blank{visibility:hidden}
+@keyframes mistake-pulse {
+  0%,100% { box-shadow:inset 0 0 0 0 transparent }
+  18%,45% { background:#ffe2df; color:#842515; box-shadow:inset 0 0 0 2px #ba322c }
+}
+#survival-bar.mistake,#mp-budget.mistake{animation:mistake-pulse 500ms ease-out 1}
+#survival-bar.mistake #lives{color:#ba322c}
+@media (prefers-reduced-motion:reduce){
+  #survival-bar.mistake,#mp-budget.mistake{animation:none;background:#ffe2df;color:#842515}
+}
 body.surviving #source-note,body.surviving .game-meta{display:none}
 </style>
 </head>
@@ -482,6 +492,7 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
   Edge numbers show how many buildings you can see looking inward;
   taller ones hide those behind them.
  </p>
+ <p>In singleplayer Survival, correct heights lock and reset your move timer. A wrong height costs one life and switches puzzles with a full bank if you have lives left. When both timers reach zero, the run ends even with lives left.</p>
  <p>
   Focus a square with Tab, the arrow keys or a click and enter a number,
   or double-click it for a picker.
@@ -524,7 +535,7 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 <section class="panel mode-section" id="survival-controls" aria-labelledby="survival-title">
 <h2 class="mode-title" id="survival-title">Survival</h2>
 <p id="survival-message" role="status"></p>
-<p class="sub" id="survival-intro">Choose your lives, timers and assist.</p>
+<p class="sub" id="survival-intro">Lives cover wrong heights. Running out of time ends your run.</p>
 <p class="sub">Solve as many as you can. Partial progress breaks ties.</p>
 <button id="survival-open" class="primary" aria-haspopup="dialog" aria-controls="survival-setup" disabled>Set up survival</button>
 <button class="primary" id="survival-retry" hidden>Retry puzzle load</button>
@@ -537,7 +548,7 @@ body.surviving #source-note,body.surviving .game-meta{display:none}
 <div id="picker" role="dialog" aria-label="Enter building height" hidden><h3 id="picker-title">Choose a height</h3><div class="picker-pad" id="picker-pad"></div><button class="picker-close" id="picker-close">Cancel (Esc)</button></div>
 <dialog id="survival-setup" class="survival-dialog" aria-labelledby="setup-title">
 <h2 id="setup-title">Set up survival</h2>
-<p>Each correct height resets the move timer. Extra time comes from your bank. A mistake or timeout costs a life and refills the bank on a new puzzle.</p>
+<p>Correct heights reset the move timer. Extra time drains your bank. A mistake costs a life and starts a new puzzle with a full bank. Running out of time or lives ends the run.</p>
 <label for="survival-level">Difficulty</label><select id="survival-level" autofocus></select>
 <div class="size-range"><label>Min size<select id="min-size"></select></label><label>Max size<select id="max-size"></select></label></div>
 <div class="run-settings">
@@ -833,8 +844,8 @@ class SurvivalRun {
   const expired=move===0&&bank===0;
   if(expired||correct===false){
    this.partial=this.tiebreak;
-   this.lives--;
-   this.bank=this.bankMs;
+   if(!expired)this.lives--;
+   this.bank=expired?0:this.bankMs;
    this.correct=0;
    this.playing=false;
    return expired?"Time expired":"Wrong height";
@@ -913,28 +924,79 @@ function showSurvivalScore(run){
  $("partial-score").textContent=run.tiebreak.toFixed(4);
  showSurvivalClock(run,performance.now());
 }
+// Keep the incorrect digit entirely visual. Never write it into a playable grid.
+let mistakeFlash=null;
+function cancelMistakeFlash(){
+ $("board").classList.remove("mistake-blank");
+ if(!mistakeFlash)return;
+ clearTimeout(mistakeFlash.timer);
+ cancelAnimationFrame(mistakeFlash.frame);
+ mistakeFlash.bar.classList.remove("mistake");
+ mistakeFlash.bar.style.removeProperty("animation-duration");
+ mistakeFlash=null;
+}
+function flashMistake(bar,index,value,after,duration=500){
+ const flash=mistakeFlash={bar};
+ render(false);
+ const cell=$("board").querySelectorAll(".cell")[index];
+ cell.classList.remove("domains");
+ cell.classList.add("mp-wrong");
+ cell.textContent=value;
+ cell.setAttribute("aria-label","Incorrect height "+value);
+ if(duration<500)bar.style.animationDuration=duration+"ms";
+ bar.classList.add("mistake");
+ if(after)setStatus("Wrong height");
+ flash.timer=setTimeout(()=>{
+  if(mistakeFlash!==flash)return;
+  if(!after){cancelMistakeFlash();render(false);return;}
+  // Keep the board footprint, with one painted blank frame between puzzles.
+  $("board").classList.add("mistake-blank");
+  flash.frame=requestAnimationFrame(()=>{
+   if(mistakeFlash!==flash)return;
+   flash.frame=requestAnimationFrame(()=>{
+    if(mistakeFlash!==flash)return;
+    cancelMistakeFlash();
+    after();
+   });
+  });
+ },duration);
+}
 function enterSurvivalHeight(r,c,value){
  const run=survival,correct=value===solution[r][c];
- const livesBefore=run.lives;
  const result=run.advance(performance.now(),correct);
- if(correct&&run.lives===livesBefore)applyAssignment(r,c,value);
- if(result)finishSurvivalBoard(run,result);
+ if(correct&&result!=="Time expired")applyAssignment(r,c,value);
+ if(result==="Wrong height")finishSurvivalBoard(run,result,{index:r*n+c,value});
+ else if(result)finishSurvivalBoard(run,result);
  else{
   showSurvivalScore(run);
   setStatus("Correct! Select another square.");
  }
 }
-function finishSurvivalBoard(run,result){
+function finishSurvivalBoard(run,result,mistake){
  clearInterval(run.timer);
  clearCooldown();
  pencilKeyDownAt=null;
  closePicker();
- if(!run.lives)return endSurvival(run,result);
+ if(result==="Time expired")return endSurvival(run,result);
+ if(mistake){
+  if(!run.lives){
+   endSurvival(run,"No lives left");
+   return flashMistake($("survival-bar"),mistake.index,mistake.value);
+  }
+  showSurvivalScore(run);
+  return flashMistake($("survival-bar"),mistake.index,mistake.value,()=>{
+   $("board").classList.add("concealed");
+   loadSurvivalBoard(run,result);
+  });
+ }
  render();
  showSurvivalScore(run);
  loadSurvivalBoard(run,result);
 }
 function cancelSurvival(run){
+ cancelMistakeFlash();
+ // Keep the first puzzle secret until the initial countdown finishes.
+ if(run.revealed||run.loadFailed)$("board").classList.remove("concealed");
  clearInterval(run.timer);
  clearTimeout(run.countdown);
  run.controller.abort();
@@ -958,6 +1020,7 @@ function endSurvival(run,result){
 }
 function beginSurvivalBoard(run,empty,reason){
  // Enable the controls while rendering, then start the clock at reveal.
+ run.revealed=true;
  run.begin(empty);
  render(false);
  $("board").classList.remove("concealed");
@@ -988,6 +1051,7 @@ function countdownSurvival(run,empty){
  tick();
 }
 async function loadSurvivalBoard(run,reason){
+ run.loadFailed=false;
  $("survival-retry").hidden=true;
  $("survival-message").textContent=reason+". Loading puzzle…";
  setStatus($("survival-message").textContent);
@@ -1008,6 +1072,11 @@ async function loadSurvivalBoard(run,reason){
   else beginSurvivalBoard(run,empty,reason);
  }catch(error){
   if(signal.aborted)return;
+  run.loadFailed=true;
+  if(run.revealed){
+   $("board").classList.remove("concealed");
+   render(false);
+  }
   $("survival-message").textContent="Puzzle unavailable. Your clock is paused.";
   setStatus($("survival-message").textContent);
   $("survival-retry").hidden=false;
@@ -1078,11 +1147,11 @@ function startSurvival(){
  run.sampler=new SurvivalSampler(run,survivalBank.sizes);
  if(!run.sampler.total)return;
  run.controller=new AbortController();
+ if(survival)cancelSurvival(survival);
  // Conceal the grid before closing the dialog or requesting the new board.
  $("board").classList.add("concealed");
  $("survival-setup").close();
  run.saved=survival?.saved??capturePuzzle();
- if(survival)cancelSurvival(survival);
  ++requestId;
  confirmLoad();
  cancelPuzzleCheck();
@@ -1502,6 +1571,10 @@ function markSolutionMismatches(){
 function recordMove(move){redoHistory=[];history.push(snapshotState());moves.push(move);}
 function setCell(value){
  if(!gameCanPlay()||showingSolution())return false;
+ if(survival?.advance(performance.now())==="Time expired"){
+  endSurvival(survival,"Time expired");
+  return false;
+ }
  // A cooldown blocks assignments, not pencil notes.
  if(mpCooldown&&(autoDomains||!pencilMode))return false;
  if(isInfeasible){undoRequired();return false;}

@@ -26,11 +26,11 @@ test("five seconds per entry, carry bank through solves and exclude load time",(
  run.begin(2,90000);
  assert.equal(run.remaining(151999).bank,1);
  assert.equal(run.advance(152000,true),"Time expired");
- assert.equal(run.bank,60000);
- assert.equal(run.lives,2);
+ assert.equal(run.bank,0);
+ assert.equal(run.lives,3);
  assert.equal(run.tiebreak,0);
  run.advance(152001,false);
- assert.equal(run.lives,2);
+ assert.equal(run.lives,3);
 });
 
 test("three losses accumulate fractions independently of completed puzzles",()=>{
@@ -38,8 +38,7 @@ test("three losses accumulate fractions independently of completed puzzles",()=>
  for(const empty of [2,4,6]){
   run.begin(empty,0);
   for(let i=1;i<=empty/2;i++)run.advance(i*6000,true);
-  if(empty===4)assert.equal(run.advance(80000),"Time expired");
-  else assert.equal(run.advance(20000,false),"Wrong height");
+  assert.equal(run.advance(20000,false),"Wrong height");
   assert.equal(run.bank,60000);
  }
  assert.equal(run.tiebreak,1.5);
@@ -91,7 +90,7 @@ test("every eligible record has one ticket including across unequal size shards"
  assert.ok(large.swaps.size<=100);
 });
 
-test("custom move and reserve durations survive solves and reset on a loss",()=>{
+test("custom bank carries over solves and expires without spending a life",()=>{
  const run=new SurvivalRun("easy_1",4,9,{lives:2,moveSeconds:3,bankSeconds:8});
  run.begin(1,0);
  assert.equal(run.advance(5000,true),"Puzzle solved");
@@ -99,8 +98,8 @@ test("custom move and reserve durations survive solves and reset on a loss",()=>
  run.begin(3,10000);
  assert.equal(run.remaining(18999).bank,1);
  assert.equal(run.advance(19000),"Time expired");
- assert.equal(run.lives,1);
- assert.equal(run.bank,8000);
+ assert.equal(run.lives,2);
+ assert.equal(run.bank,0);
 });
 
 test("either timer can be zero without losing a life at the start",()=>{
@@ -111,6 +110,6 @@ test("either timer can be zero without losing a life at the start",()=>{
   const deadline=moveSeconds?7000:5000;
   assert.equal(run.advance(deadline-1),undefined);
   assert.equal(run.advance(deadline),"Time expired");
-  assert.equal(run.lives,0);
+  assert.equal(run.lives,1);
  }
 });

@@ -27,7 +27,7 @@
     }
   ],
   "vars": {
-    "PUZZLE_BANK_VERSION": "v2"
+    "PUZZLE_BANK_VERSION": "v3"
   },
   "d1_databases": [
     {
@@ -41,6 +41,12 @@
       "database_name": "skyscraper-puzzles-v2-compact",
       "database_id": "ddee4b62-f077-4501-b9e4-631508546246",
       "migrations_dir": "cloudflare/migrations-v2"
+    },
+    {
+      "binding": "DB_V3",
+      "database_name": "skyscraper-puzzles-v3-compact",
+      "database_id": "2d6b75e3-975f-43b9-b8a6-15662de75625",
+      "migrations_dir": "cloudflare/migrations-v3"
     }
   ],
   "ratelimits": [
@@ -55,7 +61,7 @@
   ],
   "previews": {
     "vars": {
-      "PUZZLE_BANK_VERSION": "v2",
+      "PUZZLE_BANK_VERSION": "v3",
       "LEGACY_ROOM_BANK_VERSION": "v2"
     },
     "d1_databases": [
@@ -68,6 +74,12 @@
         "binding": "DB_V2",
         "database_name": "skyscraper-puzzles-v2-compact",
         "database_id": "ddee4b62-f077-4501-b9e4-631508546246"
+      },
+      {
+        "binding": "DB_V3",
+        "database_name": "skyscraper-puzzles-v3-compact",
+        "database_id": "2d6b75e3-975f-43b9-b8a6-15662de75625",
+        "migrations_dir": "cloudflare/migrations-v3"
       }
     ],
     "durable_objects": {

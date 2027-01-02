@@ -28,7 +28,7 @@ Use these settings for the repository connection.
 
 Wrangler is pinned in the lockfile. Its custom build command generates the
 static files even when Workers Builds runs only the deploy or Preview
-command. Preview and production read the same compact v2 puzzle database.
+command. Preview and production read the same compact puzzle databases.
 Preview uses a separate v1 database and isolated room storage.
 Production deploys through the `main` branch.
 
@@ -37,45 +37,30 @@ Production deploys through the `main` branch.
 Use Node.js 26 or later and run `npm ci` from the repository root. Authenticate
 with `npx wrangler login` if `npx wrangler whoami` reports no login.
 
-Use `npx wrangler d1 list` to find the databases. On a new account, create
-`skyscraper-puzzles` for v1 and `skyscraper-puzzles-v2-compact` for v2 with
-`npx wrangler d1 create`. Update the binding IDs in `wrangler.jsonc` and
-keep the v2 ID in `cloudflare/wrangler.v2-d1.jsonc` in sync.
-
-The multiplayer Preview uses the private v2 bank. Use the private split
-`multiplayer.jsonl.gz` from the numbered SkyscraperSolver curation run.
-Use `--all` for the full import or `--per-category` for a test sample
-in a fresh database. Save the seed to the ignored private directory.
+Use a fresh D1 database for v3. Set the `DB_V3` ID in both production and
+preview in `wrangler.jsonc`. Keep the older bindings for rooms in progress.
+Use the private SQLite bank generated and verified against the released
+training split with SkyscraperSolver's [bank generator](https://github.com/TonyCongqianWang/SkyscraperSolver/tree/main/src/python/skyscraper_tools/puzzle_bank).
+Run the export in its Python environment with NumPy and the solver package
+installed. Keep the SQLite and SQL files private.
 
 ```sh
-python3 cloudflare/import_puzzles.py /path/to/private/multiplayer.jsonl.gz \
-  --output cloudflare/private/v2-compact.seed.sql --all
+python3 cloudflare/import_puzzles.py /path/to/puzzle-bank-v3-multiplayer.sqlite \
+  --output cloudflare/private/v3.seed.sql --all
+npx wrangler d1 migrations apply DB_V3 --remote
+npx wrangler d1 execute DB_V3 --remote --file=cloudflare/private/v3.seed.sql
+npx wrangler d1 execute DB_V3 --remote --command='SELECT size,difficulty,count(*),max(slot) FROM puzzles_v3 GROUP BY size,difficulty'
 ```
 
-Apply the schema and import on the dedicated v2 database before binding a
-Preview to it. Each category has consecutive slots so the Worker can sample
-uniformly with indexed lookups. Build a fresh database when replacing the
-bank. A second import into the same table would collide with existing slots.
+Check the totals against the generator's counts file. Each category must have
+dense slots starting at one. Then set both `PUZZLE_BANK_VERSION` variables
+to `v3`. Leave `LEGACY_ROOM_BANK_VERSION` unchanged. Hosts of older rooms
+keep their bank until the next rematch. Use `--per-category` instead of
+`--all` for a small local seed.
 
-```sh
-npx wrangler d1 migrations apply DB --remote --config cloudflare/wrangler.v2-d1.jsonc
-npx wrangler d1 execute DB --remote --config cloudflare/wrangler.v2-d1.jsonc \
-  --file=cloudflare/private/v2-compact.seed.sql
-```
-
-The importer validates canonical grids against their clues and givens and
-relies on the source bank's uniqueness verification. V2 stores each ID as
-16 bytes. The puzzle payload packs two clue or solution digits per byte,
-followed by a bitmask of the given cells. The Worker reconstructs the
-givens from the solution when it loads a round. The importer also accepts
-the staged v1 directory from SkyscraperSolver to reseed the original v1 table.
-
-Production uses v2 for new rooms. The Worker retains the v1 binding while
-existing rooms finish. A room keeps its current bank through the end of its
-round and switches to the configured default when its host starts a rematch.
-Hosts using a page opened before the rollout may need to refresh before
-creating a v2 room or switching a room to the new bank. Room credentials
-survive the refresh.
+The importer checks clues, givens and canonical grids. Uniqueness is verified
+by the solver before export. Like v2, v3 stores two digits per byte and a
+bitmask of given cells. Only the Worker decodes solutions.
 
 ## Local testing and Preview
 
@@ -84,9 +69,9 @@ npm ci
 node --test tests/*.test.cjs
 npm run test:multiplayer
 node cloudflare/build.mjs
-npx wrangler d1 migrations apply DB_V2 --local
-npx wrangler d1 execute DB_V2 --local --file=cloudflare/private/v2-compact.seed.sql
-npx wrangler dev --var PUZZLE_BANK_VERSION:v2
+npx wrangler d1 migrations apply DB_V3 --local
+npx wrangler d1 execute DB_V3 --local --file=cloudflare/private/v3.seed.sql
+npx wrangler dev --var PUZZLE_BANK_VERSION:v3
 ```
 
 The integration suite creates its own local D1 and Durable Object storage and
@@ -96,9 +81,9 @@ runs protocol tests and independent desktop and mobile Playwright contexts.
 Use `node tests/screenshots.cjs` for the singleplayer layout regression checks.
 
 To deploy the local build to the existing Worker's isolated Preview, run
-`npx wrangler preview --name curated-v2`. Use the URL Wrangler returns.
+`npx wrangler preview --name curated-v3`. Use the URL Wrangler returns.
 Preview receives a separate Durable Object namespace. Deploy production
-from `main` through Workers Builds after verifying the v2 database and Preview.
+from `main` through Workers Builds after verifying the v3 database and Preview.
 
 ## Room behavior and free-tier usage
 
@@ -106,7 +91,32 @@ Players get an editable nickname when they open multiplayer. Nicknames allow
 English letters, spaces, hyphens, and underscores. Leading and trailing spaces
 are trimmed.
 
-Full domain assist displays candidates and filters the number controls. Light
+Survival requires at least two connected players. Join before countdown.
+Clients advertise `survivalProtocol: 1` on connection, separately from
+their supported puzzle banks. Older clients can still play Standard.
+The server checks each height, locks correct entries and switches puzzles
+on a solve or mistake. Time beyond the move allowance drains the bank.
+A mistake deducts the configured penalty once. After drawing the next puzzle,
+the server reserves 550 ms and withholds the next board. The client uses its
+best observed server clock offset and `transitionUntil` to fit a 500 ms red
+pulse and a blank frame into that interval. Late feedback is shortened or
+skipped. A reveal snapshot interrupts any remaining animation immediately.
+
+The server processes events in deadline order. Simultaneous eliminations
+precede reveals, and a decisive elimination freezes the boards at that instant.
+If play continues, a delayed reveal starts the affected player's full move
+allowance when the server processes it. Other clocks keep running. Pending
+moves are rejected. No client acknowledgement, local clock or reconnect can
+extend the interval. Storage, network transit and browser scheduling after
+server release can still reduce the time a player sees.
+
+The allowance halves for each
+solve behind the leading active player. Disconnects leave clocks running,
+and leaving forfeits the round. Only eliminated players receive other live
+boards for spectating. The last survivor wins, with other places assigned
+by elimination time. Ties use solved counts.
+
+In Standard, full domain assist displays candidates and filters the number controls. Light
 hides automatic candidates and supports manual pencil notes. An invalid Pen
 entry in Light freezes number input for one second. Both modes use singleplayer's
 early contradiction checks and rule out the disproven height at that cell after
@@ -119,11 +129,11 @@ admit up to 24 players, and the online roster freezes when the countdown
 starts. A reload in the same tab usually recovers the player's board,
 credentials and official round start. If session storage is cleared, that
 player identity cannot be recovered. A lobby or finished room expires after
-24 hours, and an unfinished round closes after two hours.
+24 hours, and an unfinished Standard round closes after two hours.
 
 Socket upgrades and gameplay actions use Workers and Durable Object requests.
 Idle connections hibernate and heartbeat replies avoid waking the room.
-D1 checks category availability on lobby entry. For v2 rounds it reads the
+D1 checks category availability on lobby entry. For compact banks it reads the
 last slot in the category, then fetches the randomly selected slots by
 primary key. Results stay in the room.
 Static traffic bypasses Worker execution when an asset matches. Rate limits

@@ -56,6 +56,12 @@ patch('$("stat-domains").textContent=assistLabel(stats.domainAssist);',
   '$("stat-checks").textContent=mpHintUses("check");');
 
 // Both documents use the same assist, input, history, and feedback engine.
+patch('<div id="survival-bar" hidden>', '<div id="mp-budget" hidden><strong id="mp-watching"></strong><span id="mp-time"></span></div><div id="survival-bar" hidden>');
+patch('if(survival)return enterSurvivalHeight(r,c,value);','if(mpSurviving())return mpHeight(r*n+c,value);');
+patch('function removeSelectedCell(){','function removeSelectedCell(){if(mpSurviving())return;');
+patch('function historyInputLocked(){','function historyInputLocked(){if(mpSurviving())return true;');
+patch('!survival&&assistMode==="off"&&!pencilMode','!mpSurviving()&&assistMode==="off"&&!pencilMode');
+patch('if(survival)return "Correct heights are locked.";','if(mpSurviving())return "Correct heights are locked.";');
 patch("function gameCanPlay(){return !assistSettingsOpen()&&(!survival||survival.playing);}", "function gameCanPlay(){return mpCanPlay();}");
 patch("function canShowSolution(){return solutionKnown&&!survival;}", "function canShowSolution(){return mpCanReviewSolution();}");
 patch('function refreshInput(){', 'function refreshInput(){mpRenderHints();');

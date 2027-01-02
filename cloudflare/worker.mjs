@@ -1,3 +1,4 @@
+import {defaults, validMode, startSurvival, settle, playHeight} from "./survival.mjs";
 import {DurableObject} from "cloudflare:workers";
 import {handleApi, defaultBankVersion, puzzleBank, json} from "./api.mjs";
 import {unpackPuzzle} from "./puzzle-codec.mjs";
@@ -7,9 +8,10 @@ const DAY = 86_400_000;
 const ROUND_LIMIT = 7_200_000;
 const JOIN_TIMEOUT = 15_000;
 const MAX_PLAYERS = 24;
+const survivalRefresh = "Refresh this page to play Survival";
 const assistModes = ["off", "light", "full"];
 const defaultSettings = {size: 5, difficulty: "medium", domainAssist: "off", autoDomains: false, deadEndDetection: true, reveals: 0, checks: 0, puzzleCount: 1};
-const validSettings = (s, levels) => s && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
+const validSettings = (s, levels) => s && validMode(s) && Number.isInteger(s.size) && s.size >= 4 && s.size <= 9 &&
   levels.includes(s.difficulty) &&
   (s.domainAssist === undefined ? typeof s.autoDomains === "boolean" : assistModes.includes(s.domainAssist)) &&
   (s.deadEndDetection === undefined || typeof s.deadEndDetection === "boolean") &&
@@ -29,6 +31,12 @@ class RoomError extends Error {
     super(message);
     this.closeCode = closeCode;
   }
+}
+
+// Older clients only knew v1, or v1 and v2 when bankAware was true.
+function supportsBank(message, version) {
+  if (Array.isArray(message.supportedBanks)) return message.supportedBanks.includes(version);
+  return version === "v1" || (version === "v2" && message.bankAware === true);
 }
 
 function send(ws, message) {
@@ -102,8 +110,17 @@ export class GameRoom extends DurableObject {
     const online = this.online(exclude);
     const now = Date.now();
     for (const ws of this.sockets(exclude)) {
-      const playerId = ws.deserializeAttachment()?.playerId;
-      if (playerId) send(ws, roomView(this.room, playerId, online, now));
+      const {playerId, v3, survival} = ws.deserializeAttachment() ?? {};
+      if (!playerId) continue;
+      if (this.room.bankVersion === "v3" && !v3) {
+        ws.close(4003, "Refresh this page to play with the current puzzle bank");
+        continue;
+      }
+      if (this.room.settings.mode === "survival" && !survival) {
+        ws.close(4003, survivalRefresh);
+        continue;
+      }
+      send(ws, roomView(this.room, playerId, online, now));
     }
   }
 
@@ -133,7 +150,7 @@ export class GameRoom extends DurableObject {
       }
       let message;
       try { message=JSON.parse(raw); } catch {}
-      const progressMessage=message?.type==="progress";
+      const progressMessage=message?.type==="progress" || message?.type==="height";
       const limits=progressMessage?this.progressLimits:this.messageLimits;
       let limit = limits.get(ws);
       if (!limit || receivedAt - limit.since >= 10_000) {
@@ -167,21 +184,38 @@ export class GameRoom extends DurableObject {
   async hello(ws, message) {
     if (!validToken(message.token)) throw new RoomError("Invalid nickname or token");
 
+    // A reconnect may beat a delayed alarm. Publish due events once for
+    // everyone, without waiting for any particular socket to acknowledge.
+    if (this.room?.settings.mode === "survival" && this.room.phase === "running" &&
+        this.room.deadline <= Date.now()) {
+      const due = structuredClone(this.room);
+      settle(due, Date.now());
+      await this.save(due);
+      this.broadcast();
+    }
     const room = this.room ? structuredClone(this.room) : null;
     let player = room?.players.find(p => p.token === message.token);
+    const bankVersion = room?.bankVersion ?? defaultBankVersion(this.env);
+    const legacyV2 = bankVersion === "v2" && !message.supportedBanks &&
+      (player || this.env.LEGACY_ROOM_BANK_VERSION === "v2");
+    if (!legacyV2 && !supportsBank(message, bankVersion)) {
+      throw new RoomError("Refresh this page to play with the current puzzle bank");
+    }
+    const survival = message.survivalProtocol === 1;
+    if (room?.settings.mode === "survival" && !survival) throw new RoomError(survivalRefresh);
+    if (room?.round && room.settings.mode === "survival" &&
+        !room.round.participants.includes(player?.id)) {
+      throw new RoomError("Join Survival before the round starts");
+    }
     if (!player) {
       const name = nameFor(message.name);
       if (!name) throw new RoomError("Use letters, spaces, hyphens, or underscores in your nickname");
       player = {id: crypto.randomUUID(), name, token: message.token};
       if (!room) {
         if (message.create !== true) throw new RoomError("Room not found");
-        const bankVersion = defaultBankVersion(this.env);
-        if (bankVersion === "v2" && this.env.LEGACY_ROOM_BANK_VERSION !== "v2" && message.bankAware !== true) {
-          throw new RoomError("Refresh this page to create a room with the new puzzle bank");
-        }
         await this.save({
           host: player.id, phase: "lobby", deadline: Date.now() + DAY,
-          bankVersion, settings: {...defaultSettings}, players: [player], round: null
+          bankVersion, settings: {...defaultSettings, difficulty:bankVersion==="v3"?"medium_1":"medium"}, players: [player], round: null
         });
       } else {
         if (message.create === true) throw new RoomError("Room already exists", 4004);
@@ -215,7 +249,7 @@ export class GameRoom extends DurableObject {
         other.close(4001, "Replaced connection");
       }
     }
-    ws.serializeAttachment({playerId: player.id});
+    ws.serializeAttachment({playerId: player.id, survival, v3: supportsBank(message, "v3")});
     // A joining/reconnecting player can recover its last committed receipt.
     // Other sockets receive the ordinary state, without hint results.
     send(ws, roomView(this.room, player.id, this.online(), Date.now(), true));
@@ -231,11 +265,33 @@ export class GameRoom extends DurableObject {
     }
     const host = playerId === room.host;
     const round = room.round;
+    if (round && room.settings.mode === "survival") {
+      if (!ws.deserializeAttachment().survival) throw new RoomError(survivalRefresh);
+      const awaitingReveal = !!round.progress[playerId]?.transition;
+      if (room.phase === "running" && receivedAt >= room.deadline) {
+        settle(room, receivedAt);
+        await this.save(structuredClone(room));
+        this.broadcast();
+      }
+      if (message.type === "height" && room.phase === "running") {
+        // A guessed move queued before publication cannot play the new board.
+        if (awaitingReveal) throw new RoomError("Move unavailable");
+        const accepted = await playHeight(room, playerId, message, receivedAt, async previous => {
+          const [next] = await this.draw(room, 1, previous.slot);
+          return next;
+        }, Date.now);
+        if (!accepted) throw new RoomError("Move unavailable");
+        await this.save(room);
+        this.broadcast();
+        return;
+      }
+      if (!["end","next","leave"].includes(message.type)) throw new RoomError("Action unavailable in Survival");
+    }
     const progress=round?playerProgress(round,playerId):null;
     const count=round?roundPuzzles(round).length:0;
     const currentPuzzle=round?playerPuzzle(round,playerId):null;
     const correctIndex=!!round&&(message.puzzleIndex===progress.index||(count===1&&message.puzzleIndex===undefined));
-    const canPlay=!!round&&message.roundId===round.id&&correctIndex&&round.participants.includes(playerId)&&
+    const canPlay=!!round&&room.settings.mode!=="survival"&&message.roundId===round.id&&correctIndex&&round.participants.includes(playerId)&&
       room.phase==="running"&&receivedAt>=round.startAt&&receivedAt<room.deadline&&
       !round.results.some(result=>result.playerId===playerId)&&progress.completed.length===progress.index;
     switch (message.type) {
@@ -253,6 +309,11 @@ export class GameRoom extends DurableObject {
           reveals: message.settings.reveals ?? 0, checks: message.settings.checks ?? 0,
           puzzleCount: message.settings.puzzleCount ?? 1
         };
+        if (message.settings.mode === "survival") {
+          if (!ws.deserializeAttachment().survival) throw new RoomError(survivalRefresh);
+          Object.assign(room.settings, {mode:"survival", puzzleCount:1, reveals:0, checks:0, deadEndDetection:false});
+          for (const key of Object.keys(defaults)) room.settings[key] = message.settings[key] ?? defaults[key];
+        }
         if (message.type === "start") await this.startRound(room, ws);
         break;
       }
@@ -335,11 +396,11 @@ export class GameRoom extends DurableObject {
       case "next": {
         if (!host || room.phase !== "finished") throw new RoomError("Action unavailable in this room state");
         const {version, levels} = puzzleBank(this.env);
-        if (room.bankVersion !== version && message.bankAware !== true) {
+        if (room.bankVersion !== version && !supportsBank(message, version)) {
           throw new RoomError("Refresh this page to start a new round with the current puzzle bank");
         }
         room.bankVersion = version;
-        if (!levels.includes(room.settings.difficulty)) room.settings.difficulty = defaultSettings.difficulty;
+        if (!levels.includes(room.settings.difficulty)) room.settings.difficulty = version === "v3" ? (room.settings.size === 4 ? "easy_1" : "medium_1") : defaultSettings.difficulty;
         const online = this.online();
         room.phase = "lobby";
         room.round = null;
@@ -362,7 +423,10 @@ export class GameRoom extends DurableObject {
          const candidates=connected.length?connected:others;
          room.host=candidates.length?candidates[Math.floor(Math.random()*candidates.length)].id:null;
         }
-        if(room.phase==="running"&&this.allActiveFinished(room))this.finish(room);
+        if (room.settings.mode === "survival" && room.phase === "running") {
+          progress.outAt ??= receivedAt;
+          settle(room, receivedAt);
+        } else if (room.phase==="running" && this.allActiveFinished(room)) this.finish(room);
         await this.save(room);
         ws.serializeAttachment(null);
         send(ws,{type:"left"});
@@ -377,36 +441,55 @@ export class GameRoom extends DurableObject {
     this.broadcast();
   }
 
-  async startRound(room, ws) {
+  async draw(room, puzzleCount, exclude) {
     const {size, difficulty} = room.settings;
     const {table, version, db} = puzzleBank(this.env, room.bankVersion);
-    // V2 slots are dense and start at one. The primary key can find the last slot directly.
-    const countExpression = version === "v2" ? "max(slot)" : "count(*)";
-    const count = await db.prepare(
+    // Compact bank slots are dense and start at one. The primary key can find the last slot directly.
+    const countExpression = version !== "v1" ? "max(slot)" : "count(*)";
+    const count = room.round?.categorySize ?? await db.prepare(
       `SELECT ${countExpression} AS n FROM ${table} WHERE size=? AND difficulty=?`
     ).bind(size, difficulty).first("n");
-    const puzzleCount=room.settings.puzzleCount??1;
+
+    if (room.round) room.round.categorySize = count;
     if (!count) throw new RoomError("No puzzles for this size and difficulty");
-    if(count<puzzleCount)throw new RoomError("Not enough distinct puzzles for this round");
+    if(count<Math.max(puzzleCount, room.settings.mode==="survival"?2:1))throw new RoomError("Not enough distinct puzzles for this round");
     const offsets=new Set();
-    while(offsets.size<puzzleCount)offsets.add(Math.floor(Math.random()*count));
+    while (offsets.size < puzzleCount) {
+      const offset = Math.floor(Math.random()*count);
+      if (offset+1 !== exclude) offsets.add(offset);
+    }
     let puzzles;
-    if (version === "v2") {
+    if (version !== "v1") {
       const slots = [...offsets].map(offset => offset + 1);
       const placeholders = slots.map(() => "?").join(",");
       const {results} = await db.prepare(
         `SELECT slot,size,difficulty,payload FROM ${table} WHERE size=? AND difficulty=? AND slot IN (${placeholders})`
       ).bind(size, difficulty, ...slots).all();
-      const bySlot = new Map(results.map(row => [row.slot, unpackPuzzle(row)]));
+      const bySlot = new Map(results.map(row => [row.slot, {...unpackPuzzle(row),slot:row.slot}]));
       puzzles = slots.map(slot => bySlot.get(slot));
     } else {
       puzzles = await Promise.all([...offsets].map(offset => db.prepare(
         `SELECT size,difficulty,clues,givens,solution FROM ${table} WHERE size=? AND difficulty=? ORDER BY id LIMIT 1 OFFSET ?`
-      ).bind(size, difficulty, offset).first()));
+      ).bind(size, difficulty, offset).first().then(row => row && {...row, slot:offset+1})));
     }
+
     if(puzzles.some(p=>!p))throw new RoomError("Puzzle bank changed; try again");
 
+    return puzzles;
+  }
+
+  async startRound(room, ws) {
+    const puzzles = await this.draw(room, room.settings.puzzleCount ?? 1);
     const online = this.online();
+    if (room.settings.mode === "survival") {
+      for (const socket of this.sockets()) {
+        const session = socket.deserializeAttachment();
+        if (session?.playerId && !session.survival)
+          throw new RoomError("All players must refresh their pages before starting Survival");
+      }
+    }
+    if (room.settings.mode === "survival" && online.size < 2)
+      throw new RoomError("Survival needs at least two connected players");
     if (ws.readyState !== 1) throw new RoomError("Host disconnected");
     room.phase = "countdown";
     room.deadline = Date.now() + 3000;
@@ -422,6 +505,7 @@ export class GameRoom extends DurableObject {
   }
 
   finish(room) {
+    if (room.settings.mode === "survival") return settle(room, Date.now(), true);
     room.phase = "finished";
     room.round.endedAt = Date.now();
     // Someone who solved a puzzle but never opened the next one has no
@@ -470,6 +554,11 @@ export class GameRoom extends DurableObject {
         room.phase = "running";
         room.round.startAt = now;
         room.deadline = now + ROUND_LIMIT;
+        if (room.settings.mode === "survival") {
+          startSurvival(room, now);
+        }
+      } else if (room.phase === "running" && room.settings.mode === "survival") {
+        settle(room, now);
       } else if (room.phase === "running") {
         this.finish(room);
       } else {

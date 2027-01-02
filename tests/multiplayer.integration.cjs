@@ -60,7 +60,8 @@ async function startWorker(state, ...args) {
   }
 }
 
-async function client(base, room, name, create, token = randomUUID(), origin = base) {
+const supportedBanks = ["v1","v2","v3"];
+async function client(base, room, name, create, token = randomUUID(), origin = base, legacy = false, survivalProtocol = legacy ? 0 : 1) {
   const socket = new WebSocket(base.replace(/^http/, "ws") + "/api/rooms/" + room + "/ws", {origin});
   const messages = [];
   socket.on("message", data => {
@@ -70,7 +71,7 @@ async function client(base, room, name, create, token = randomUUID(), origin = b
   await once(socket, "open");
   socket.on("error", () => {});
   const send = message => socket.send(JSON.stringify(message));
-  send({type: "hello", token, name, create, bankAware: true});
+  send({type: "hello", token, name, create, bankAware: true, survivalProtocol, supportedBanks:legacy?undefined:supportedBanks});
   return {
     token, socket, send, close: () => socket.terminate(), mark: () => messages.length,
     messages,
@@ -1364,7 +1365,7 @@ test("Wrangler runtime and separate desktop/mobile browser contexts", {timeout: 
   assert.doesNotMatch(worker.logs(), /Room operation failed|API failure/);
 });
 
-test("v1 rooms resume across cutover and rematch with the packed v2 bank", {timeout: 55000}, async t => {
+test("v1 and v2 rooms survive cutovers and require compatible clients on rematch", {timeout: 75000}, async t => {
   const state = await mkdtemp(join(tmpdir(), "skyscraper-v2-test-"));
   let worker, host;
   t.after(async () => {
@@ -1390,14 +1391,23 @@ test("v1 rooms resume across cutover and rematch with the packed v2 bank", {time
   host.close();
   await worker.stop();
 
-  worker = await startWorker(state);
+  worker = await startWorker(state, "--var", "PUZZLE_BANK_VERSION:v2");
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
     {version: "v2", categories: [{size: 4, difficulty: "extreme_5plus"}]});
   assert.deepEqual(await (await fetch(worker.url + "/api/puzzles?bank=v1")).json(),
     {version: "v1", categories: [{size: 4, difficulty: "extreme_plus"}]});
-  const newHost = await client(worker.url, code(), "New Host", true);
-  try { assert.equal((await newHost.read(phase("lobby"))).bankVersion, "v2"); }
-  finally { newHost.close(); }
+  const legacyCode = code();
+  const oldHost = await client(worker.url, legacyCode, "Old Host", true, randomUUID(), worker.url, true);
+  const capable = await client(worker.url, legacyCode, "Guest", false);
+  try {
+    assert.equal((await oldHost.read(phase("lobby"))).bankVersion,"v2");
+    await capable.read(phase("lobby"));
+    const options = {...settings, difficulty:"extreme_5plus"};
+    oldHost.send({type:"start",settings:{...options,mode:"survival"}});
+    await oldHost.read(failed("Refresh this page to play Survival"));
+    oldHost.send({type:"start",settings:options});
+    await oldHost.read(phase("countdown"));
+  } finally { oldHost.close(); capable.close(); }
 
   host = await client(worker.url, legacyRoom, "Host", false, token);
   const resumed = await host.read(phase("running"));
@@ -1427,4 +1437,258 @@ test("v1 rooms resume across cutover and rematch with the packed v2 bank", {time
   const advanced = await host.read(message => message.round?.puzzleIndex === 1);
   assert.deepEqual([started, advanced].map(message => message.round.puzzle.givens.join("")).sort(),
     ["0000000000000000", puzzle.givens]);
+
+  host.close();
+  await worker.stop();
+  worker = await startWorker(state);
+  const outdated = await client(worker.url, code(), "Old", true, randomUUID(), worker.url, true);
+  try { await outdated.read(failed("Refresh this page")); }
+  finally { outdated.close(); }
+
+  host = await client(worker.url, legacyRoom, "Host", false, token, worker.url, true);
+  const continued = await host.read(phase("running"));
+  assert.equal(continued.bankVersion,"v2");
+  assert.equal(continued.round.id,roundId);
+  assert.deepEqual(continued.round.puzzle,advanced.round.puzzle);
+  host.send({type:"submit",roundId,puzzleIndex:1,grid:solution});
+  await host.read(phase("finished"));
+  host.send({type:"next",bankAware:true});
+  await host.read(failed("Refresh this page"));
+  host.close();
+  host = await client(worker.url, legacyRoom, "Host", false, token);
+  const finished = await host.read(phase("finished"));
+  assert.equal(finished.bankVersion,"v2");
+  host.send({type:"next",bankAware:true,supportedBanks});
+  const migrated = await host.read(phase("lobby"));
+  assert.equal(migrated.bankVersion,"v3");
+  assert.equal(migrated.settings.difficulty,"easy_1");
+});
+
+test("v3 Survival checks moves, rotates boards and supports live spectating", {timeout: 75000}, async t => {
+  const state = await mkdtemp(join(tmpdir(), "skyscraper-v3-test-"));
+  let worker, browser, a, b;
+  t.after(async () => {
+    a?.close();
+    b?.close();
+    await browser?.close();
+    await worker?.stop();
+    await rm(state, {recursive:true, force:true});
+  });
+  localWrangler(state, "d1", "migrations", "apply", "DB_V3");
+  localWrangler(state, "d1", "execute", "DB_V3", "--command",
+    `INSERT INTO puzzles_v3 VALUES
+       (4,'easy_1',1,X'${puzzle.clues}${canonical}3f3d'),
+       (4,'easy_1',2,X'${puzzle.clues}${canonical}0000');`);
+  worker = await startWorker(state);
+  assert.deepEqual(await (await fetch(worker.url + "/api/puzzles")).json(),
+    {version:"v3",categories:[{size:4,difficulty:"easy_1"}]});
+  browser = await chromium.launch({executablePath:process.env.CHROME_BIN || "/usr/bin/google-chrome",args:["--no-sandbox"]});
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(worker.url + "/multiplayer.html");
+  await page.click("#mp-create");
+  await page.waitForSelector("#mp-size:enabled");
+  const code = await page.innerText("#mp-room-code");
+  await page.click("#mp-survival");
+  assert.equal(await page.isVisible("#mp-puzzle-count"),false);
+  assert.equal(await page.innerText("#mp-bank-label"),"5:00");
+  assert.equal(await page.innerText("#mp-move-label"),"5s");
+  assert.equal(await page.innerText("#mp-penalty-label"),"−60s");
+  await page.press("#mp-size","Home");
+  await page.press("#mp-difficulty","Home");
+  await page.press("#mp-bank","Home");
+  await page.press("#mp-penalty","Home");
+  for(let i=0;i<3;i++){
+    await page.press("#mp-bank","ArrowRight");
+    await page.press("#mp-penalty","ArrowRight");
+  }
+  a = await client(worker.url, code, "Alice", false);
+  b = await client(worker.url, code, "Bob", false);
+  await b.read(phase("lobby"));
+  await page.click("#mp-start");
+  const initial = await a.read(phase("running"));
+  // A v3-capable page without the Survival protocol cannot replace a player.
+  const stale = await client(worker.url, code, "Alice", false, a.token, worker.url, false, 0);
+  try { await stale.read(failed("Refresh this page to play Survival")); }
+  finally { stale.close(); }
+  assert.equal(initial.round.targets,undefined);
+  await page.waitForSelector("#mp-budget");
+  const cell=page.locator("#board .cell").first();
+  const pad=page.locator("#pad button").first();
+  await cell.click();
+  const snapshot=()=>page.evaluate(()=>{
+    const {round,you}=mpState;
+    const {moveAt,moveMs,bankMs}=round.ranking.find(r=>r.playerId===you);
+    return {you,id:round.id,revision:round.revision,index:round.puzzleIndex,
+      board:grid.flat(),eliminated:round.eliminated,deadline:moveAt+moveMs+bankMs};
+  });
+  // A direct socket cannot play ahead. Replacing the socket must keep the
+  // same deadline and old board, even with no browser animation running.
+  const attempt={type:"height",roundId:initial.round.id,revision:0,index:0,value:2};
+  a.send(attempt);
+  const paused=await a.read(m=>m.round?.transitionUntil);
+  const until=paused.round.transitionUntil;
+  assert.deepEqual(paused.round.myBoard,initial.round.myBoard);
+  assert.equal(paused.round.puzzleIndex,0);
+  const early={...attempt,revision:1,value:1};
+  a.send(early);
+  await a.read(failed("Move unavailable"));
+  const old=a;
+  a=await client(worker.url,code,"Alice",false,old.token);
+  old.close();
+  const resumed=await a.read(phase("running"));
+  assert.equal(resumed.round.transitionUntil,until);
+  assert.equal(resumed.round.revision,1);
+  assert.equal(resumed.round.ranking.find(p=>p.playerId===resumed.you).bankMs,40000);
+  const revealed=await a.read(m=>m.round?.puzzleIndex===1);
+  assert.ok(revealed.serverNow>=until);
+  const start=revealed.round.ranking.find(p=>p.playerId===resumed.you).moveAt;
+  assert.ok(start>=until && start<=revealed.serverNow);
+  const releasedSocket=a;
+  a=await client(worker.url,code,"Alice",false,releasedSocket.token);
+  releasedSocket.close();
+  const afterReveal=await a.read(phase("running"));
+  assert.equal(afterReveal.round.transitionUntil,undefined);
+  assert.equal(afterReveal.round.puzzleIndex,1);
+  assert.equal(afterReveal.round.ranking.find(p=>p.playerId===resumed.you).moveAt,start);
+  const before=await snapshot();
+  await page.evaluate(()=>mpSocket.close());
+  await page.waitForFunction(()=>!mpConnected);
+  assert.ok(await cell.isDisabled());
+  assert.ok(await pad.isDisabled());
+  await page.waitForFunction(()=>mpConnected);
+  assert.deepEqual(await snapshot(),before);
+  assert.ok(await cell.isEnabled());
+  assert.ok(await pad.isEnabled());
+  assert.match(await page.innerText("#status"),/Reconnected/);
+
+  // Complete whichever fixture was drawn, using the public test fixture only.
+  let revision=0;
+  for(const [index,height] of solution.entries()){
+    if(before.board[index])continue;
+    await page.locator("#board .cell").nth(index).click();
+    await page.keyboard.press(String(height));
+    await page.waitForFunction(r=>mpState.round.revision===r,++revision);
+  }
+  assert.match(await page.innerText("#status"),/Puzzle solved!/);
+  const first = await page.evaluate(()=>mpState.round.myBoard);
+  for (let i=1;i<=3;i++) {
+    await cell.click();
+    await page.keyboard.press("2");
+    await page.waitForFunction(r=>mpState.round.revision===r,++revision);
+    assert.ok(await cell.isDisabled());
+    assert.equal(await cell.innerText(),"2");
+    assert.ok(await cell.evaluate(e=>e.classList.contains("mp-wrong")));
+    assert.equal(await page.locator("#mp-budget").evaluate(e=>getComputedStyle(e).animationName),"mistake-pulse");
+    await page.waitForFunction(()=>!mistakeFlash&&!mpState.round.transitionUntil);
+    if(i===1){
+      assert.notDeepEqual(await page.evaluate(()=>mpState.round.myBoard),first);
+      assert.match(await page.innerText("#status"),/Wrong height/);
+    }
+  }
+  await page.waitForSelector("#mp-browse-next:enabled");
+  const watched = await page.innerText("#mp-watching");
+  await page.click("#mp-browse-next");
+  assert.notEqual(await page.innerText("#mp-watching"),watched);
+  await page.click("#mp-previous-puzzle");
+  assert.equal(await page.innerText("#mp-watching"),watched);
+  await page.reload();
+  await page.waitForSelector("#mp-browse-next:enabled");
+  const target = (await page.innerText("#mp-watching")).includes("Alice") ? a : b;
+  target.send({type:"height",roundId:initial.round.id,revision:target===a?1:0,index:0,value:1});
+  await page.waitForFunction(()=>grid[0][0]===1);
+  assert.equal(await page.evaluate(()=>mpCanPlay()),false);
+  target.send({type:"leave"});
+  await page.waitForFunction(()=>mpState.phase==="finished");
+  assert.equal(await page.isVisible("#mp-browse"),false);
+  await page.click("#mp-next");
+  await page.click("#mp-standard");
+  await page.waitForSelector("#mp-puzzle-count");
+  await page.click("#mp-start");
+  await page.waitForFunction(()=>mpState.phase==="running");
+  assert.equal(await page.isVisible("#mp-budget"),false);
+
+  // Start another Survival round with room for several delayed moves.
+  await page.click("#mp-end");
+  await page.click("#mp-next");
+  await page.click("#mp-survival");
+  await page.press("#mp-bank","End");
+  await page.press("#mp-penalty","Home");
+  await page.click("#mp-start");
+  await page.waitForFunction(()=>mpState.phase==="running");
+
+  // Delay real server packets in order at the browser boundary. Inspect
+  // controls synchronously after the reveal, before any timer can run.
+  for(const [latency,throttle] of [[220,"none"],[700,"none"],[0,"timer"],[0,"frame"]]){
+    const result=await page.evaluate(async({latency,throttle})=>{
+      const socket=mpSocket,receive=socket.onmessage;
+      const timer=window.setTimeout,frame=window.requestAnimationFrame;
+      const revision=mpState.round.revision;
+      const info={};
+      let stale;
+      const ready=new Promise((resolve,reject)=>{
+        const timeout=timer(()=>reject(Error("No reveal")),5000);
+        window.requestAnimationFrame=callback=>{
+          if(throttle==="frame"&&mistakeFlash&&$("board").classList.contains("mistake-blank")){
+            stale=callback;
+            return 0;
+          }
+          return frame(callback);
+        };
+        socket.onmessage=event=>timer(()=>{
+          const m=JSON.parse(event.data);
+          if(m.round?.revision!==revision+1){receive(event);return;}
+          if(m.round.transitionUntil){
+            if(throttle==="timer")window.setTimeout=(callback,ms,...args)=>{
+              if(mistakeFlash){stale=callback;return 0;}
+              return timer(callback,ms,...args);
+            };
+            receive(event);
+            window.setTimeout=timer;
+            info.duration=mistakeFlash?parseFloat(getComputedStyle($("mp-budget")).animationDuration)*1000:0;
+            info.visualOnly=grid[0][0]===0;
+            return;
+          }
+          info.throttled=!!stale;
+          receive(event);
+          info.enabled=mpCanPlay()&&!$("board").querySelector(".cell").disabled;
+          info.cleared=!mistakeFlash&&!$("board").classList.contains("mistake-blank")&&
+            !$("board").querySelector(".mp-wrong")&&!$("mp-budget").classList.contains("mistake");
+          stale?.();
+          info.visible=getComputedStyle($("board")).visibility==="visible";
+          clearTimeout(timeout);
+          resolve();
+        },latency);
+      });
+      try{
+        mpHeight(0,2);
+        await ready;
+        return info;
+      }finally{
+        socket.onmessage=receive;
+        window.setTimeout=timer;
+        window.requestAnimationFrame=frame;
+      }
+    },{latency,throttle});
+    assert.ok(result.visualOnly&&result.enabled&&result.cleared&&result.visible,JSON.stringify(result));
+    assert.equal(result.throttled,throttle!=="none");
+    if(latency===220)assert.ok(result.duration>0&&result.duration<400);
+    if(latency===700)assert.equal(result.duration,0);
+  }
+
+  // Ending a live transition must not reveal the queued board later.
+  await cell.click();
+  await page.keyboard.press("2");
+  await page.waitForFunction(()=>!!mistakeFlash);
+  await page.evaluate(()=>document.getElementById("mp-end").click());
+  await page.waitForFunction(()=>mpState.phase==="finished");
+  const finalBoard=await snapshot();
+  await delay(650);
+  assert.deepEqual(await snapshot(),finalBoard);
+  assert.ok(await page.isVisible("#board"));
+  assert.equal(await page.locator("#board .mp-wrong,#mp-budget.mistake").count(),0);
+  assert.deepEqual(errors,[]);
+  verifyPublic(a.messages,b.token);
 });
