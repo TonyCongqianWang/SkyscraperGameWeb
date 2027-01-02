@@ -38,7 +38,7 @@ test("Survival debits only overtime and changes the grace period for each puzzle
 });
 
 test("Survival charges mistakes exactly once and only exposes other boards after elimination", async()=>{
-  const {room, enter, progress} = await setup();
+  const {room, enter, progress, settle} = await setup();
   const {roomView} = await import("../cloudflare/validation.mjs");
   const view = id => roomView(room,id,new Set(),10000).round;
   assert.equal(view("a").targets,undefined);
@@ -48,7 +48,10 @@ test("Survival charges mistakes exactly once and only exposes other boards after
   assert.equal(await enter("a",2,7001,0),false);
   assert.equal(await enter("a",0,7002),false);
   assert.equal(progress.a.mistakes,1);
-  for(let i=1;i<=4;i++)await enter("a",3,7000+i*600);
+  for(let i=1;i<=4;i++){
+    settle(room,room.deadline);
+    assert.ok(await enter("a",3,7000+i*600));
+  }
   assert.equal(await enter("a",1,10000),false);
   assert.deepEqual(view("a").targets.map(x=>x.playerId),["b","c"]);
   assert.ok(!JSON.stringify(view("a")).includes("solution"));
@@ -59,6 +62,7 @@ test("idle clocks eliminate at their actual deadlines even if the alarm runs lat
   const {room,enter,settle} = await setup();
   await enter("a",1,2000);
   await enter("b",2,3000);
+  settle(room,room.deadline); // Reveal the replacement before testing idle expiry.
   settle(room,250000);
   assert.equal(room.phase,"running");
   assert.equal(room.deadline,302500);
@@ -164,15 +168,72 @@ test("mistake transition excludes the draw and feedback, even below 500ms per mo
   assert.equal(progress.a.bankMs,bank);
 });
 
-test("reveal never delays an earlier elimination or extends a late alarm",async()=>{
+test("a late server reveal gives the full short allowance once and leaves other clocks alone",async()=>{
   const {room,progress,enter,settle}=await setup();
-  progress.b.bankMs=100;
+  const {roomView}=await import("../cloudflare/validation.mjs");
+  const view=now=>roomView(room,"a",new Set(),now).round;
+  progress.c.solved=4;
+  settle(room,0);
   await enter("a",2,5000);
-  assert.equal(room.deadline,5100);
-  const until=progress.a.moveAt;
-  settle(room,until+1000);
-  assert.equal(progress.b.outAt,5100);
-  assert.equal(progress.a.moveAt,until);
+  const until=progress.a.moveAt, late=until+1000, bank=progress.a.bankMs;
+  const other=structuredClone(progress.c);
+  assert.equal(view(late).transitionUntil,until); // A read alone cannot reveal.
+  assert.equal(view(late).puzzleIndex,0);
+  assert.equal(await enter("a",1,late),false);
+  settle(room,late);
+  assert.equal(progress.a.moveAt,late);
+  assert.equal(progress.a.startedAt,late);
+  assert.equal(progress.a.moveMs,312.5);
+  assert.equal(progress.a.bankMs,bank);
+  assert.equal(progress.a.mistakes,1);
+  assert.deepEqual(progress.c,other);
+  assert.equal(view(late).puzzleIndex,1);
+  assert.equal(view(late).transitionUntil,undefined);
+  settle(room,late+200);
+  assert.equal(progress.a.moveAt,late);
+  assert.ok(await enter("a",1,late+313));
+  assert.equal(progress.a.bankMs,bank-0.5);
+});
+
+for (const expiry of [5100,5550,5650]) test("decisive expiry at "+expiry+" vs reveal at 5550",async()=>{
+  const {room,progress,settle}=await setup();
+  const {playHeight}=await import("../cloudflare/survival.mjs");
+  const {roomView}=await import("../cloudflare/validation.mjs");
+  progress.c.outAt=4900;
+  progress.b.bankMs=expiry-5000;
+  const replacement={...puzzle,givens:"0034234134124123"};
+  await playHeight(room,"a",{roundId:"run",index:0,value:2,revision:0},5000,async()=>replacement);
+  const delayed=structuredClone(room);
+  while(room.phase==="running")settle(room,room.deadline);
+  settle(delayed,6000);
+  for(const copy of [room,delayed]){
+    assert.equal(copy.phase,"finished");
+    assert.equal(copy.round.endedAt,expiry);
+    const view=roomView(copy,"a",new Set(),9000).round;
+    assert.equal(view.puzzleIndex,expiry>5550?1:0);
+    assert.deepEqual(view.puzzle.givens,Array.from(expiry>5550?replacement.givens:puzzle.givens,Number));
+    assert.deepEqual(view.myBoard,view.puzzle.givens);
+    assert.equal(view.transitionUntil,undefined);
+    assert.equal(view.puzzle.solution,undefined);
+    assert.deepEqual(view.ranking.map(r=>[r.playerId,r.rank,r.completed,r.mistakes,r.outAt]),
+      [["a",1,0,1,undefined],["b",2,0,0,expiry],["c",3,0,0,4900]]);
+    settle(copy,10000);
+  }
+  assert.deepEqual(roomView(delayed,"a",new Set(),10000),roomView(room,"a",new Set(),10000));
+});
+
+test("non-decisive tied expiry changes the allowance before revealing the board",async()=>{
+  const {room,progress,settle,enter}=await setup();
+  progress.b.solved=1;
+  progress.b.bankMs=550;
+  settle(room,0);
+  await enter("a",2,5000);
+  assert.equal(progress.a.moveMs,2500);
+  const bank=progress.a.bankMs;
+  settle(room,5550);
+  assert.equal(progress.b.outAt,5550);
   assert.equal(progress.a.transition,undefined);
-  assert.equal(room.deadline,until+5000+240000);
+  assert.equal(progress.a.bankMs,bank);
+  assert.equal(progress.a.moveMs,5000);
+  assert.equal(room.phase,"running");
 });

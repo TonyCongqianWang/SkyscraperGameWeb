@@ -454,7 +454,12 @@ function mpOnState(s,reconnected){
  if(!sameRound||old?.phase!==s.phase){mpDraft=null;mpHintPending=false;clearCooldown();}
  if(s.host!==s.you)mpDraft=null;
  if(sameRound&&s.round?.puzzleIndex!==mpPuzzleIndex&&!mpResult(s))mpSave();
- mpState=s;mpOffset=s.serverNow-performance.now();
+ // A delayed packet should not rewind the estimated server clock. This
+ // estimate only controls presentation, never move acceptance or billing.
+ const offset=s.serverNow-performance.now();
+ mpOffset=sameRound&&old?.phase==="running"&&s.settings.mode==="survival"
+  ?Math.max(mpOffset,offset):offset;
+ mpState=s;
  mpLoadBank(s.bankVersion??null);
  $("mp-budget").hidden=!mpSurviving()||!s.round?.puzzle;
  if(mpSurviving() && s.round?.puzzle){
@@ -633,7 +638,9 @@ function mpSpectate(direction){
 function mpRenderSurvival(old,reconnected=false){
  const s=mpState,round=s.round,previous=old?.round;
  if(mistakeFlash){
-  if(!round.eliminated||previous?.eliminated)return;
+  // A playable snapshot supersedes even a suspended timer or animation
+  // frame. Repeated snapshots of the same pause keep the original pulse.
+  if(round.transitionUntil || (round.eliminated&&previous?.eliminated))return;
   cancelMistakeFlash();
  }
  const target=round.targets?.find(p=>p.playerId===mpWatching)??round.targets?.[0]??round;
@@ -648,11 +655,16 @@ function mpRenderSurvival(old,reconnected=false){
   mpAttempt=null;
   if(missed&&s.phase==="finished")finalMistake={index,value};
   else if(missed){
-   $("mp-budget").hidden=false;
-   return flashMistake($("mp-budget"),index,value,()=>{
-    mpRenderSurvival(old);
-    mpTick();
-   });
+   // Leave room for a blank frame. Never start a stale flash on the new
+   // board if the server already released it before this message arrived.
+   const remaining=(round.transitionUntil??0)-mpNow();
+   const duration=round.eliminated?500:Math.min(500,remaining-34);
+   if(duration>0){
+    return flashMistake($("mp-budget"),index,value,()=>{
+     mpRenderSurvival(old);
+     mpTick();
+    },duration);
+   }
   }
  }
  // A server snapshot releases the next board. A reconnect never replays
@@ -696,7 +708,7 @@ function mpTick(){
  if(!round?.puzzle)return;
  const now=round.endedAt??mpNow();
  round.ranking.forEach((p,i)=>{
-  const elapsed=Math.max(0,now-p.moveAt);
+  const elapsed=p.transitionUntil?0:Math.max(0,now-p.moveAt);
   const bank=p.outAt!=null?0:Math.max(0,p.bankMs-Math.max(0,elapsed-p.moveMs));
   const cell=$("mp-results").rows[i]?.cells[2],time=mpBankTime(bank);
   if(cell&&cell.textContent!==time)cell.textContent=time;

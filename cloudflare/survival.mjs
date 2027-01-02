@@ -39,43 +39,53 @@ function updateAllowances({round, settings}, ids, now) {
     const p = round.progress[id];
     const allowance = settings.moveSeconds*1000 / 2**(lead-p.solved);
     if (p.moveMs !== allowance) {
-      p.bankMs = bankAt(p, now);
-      p.moveAt = Math.max(p.moveAt, now-allowance);
+      if (!p.transition) {
+        p.bankMs = bankAt(p, now);
+        p.moveAt = Math.max(p.moveAt, now-allowance);
+      }
       p.moveMs = allowance;
     }
   }
 }
 
-// Replay each deadline with the leader at that instant. Equal deadlines
-// form one event, so participant order cannot decide who survives.
+const nextEvent = p => p.transition ? p.moveAt : deadline(p);
+
+// Resolve equal-time eliminations together, before reveals. If that decides
+// the round, the old board stays visible even when the alarm ran late.
 export function settle(room, now, end = false) {
   if (room.phase !== "running") return;
   const {round} = room;
-  for (const p of Object.values(round.progress)) {
-    if (p.transition && p.moveAt <= now) delete p.transition;
-  }
+  const reveals = new Set();
   let ids = survivors(round);
   let at = now;
   while (ids.length > 1) {
-    const next = Math.min(...ids.map(id => deadline(round.progress[id])));
+    const next = Math.min(...ids.map(id => reveals.has(id) ? Infinity : nextEvent(round.progress[id])));
     if (next > now) break;
     at = next;
     for (const id of ids) {
       const p = round.progress[id];
-      if (deadline(p) === next) p.outAt = next;
+      if (!p.transition && deadline(p) === next) p.outAt = next;
     }
     ids = survivors(round);
     updateAllowances(room, ids, at);
+    if (ids.length <= 1) break;
+    for (const id of ids) {
+      const p = round.progress[id];
+      if (p.transition && p.moveAt === next) reveals.add(id);
+    }
+  }
+  // Publish only after replay. Keep the historical event time for final
+  // boards. For ongoing play grant the full move at this server wake, once.
+  for (const id of reveals) {
+    const p = round.progress[id];
+    delete p.transition;
+    if (ids.length > 1 && !end) p.moveAt = p.startedAt = now;
   }
   if (ids.length > 1) {
     // A move, mistake or forfeit may also change the lead.
     updateAllowances(room, ids, now);
     if (!end) {
-      // Wake to reveal the board even if nobody sends another move.
-      room.deadline = Math.ceil(Math.min(...ids.map(id => {
-        const p = round.progress[id];
-        return p.transition ? p.moveAt : deadline(p);
-      })));
+      room.deadline = Math.ceil(Math.min(...ids.map(id => nextEvent(round.progress[id]))));
       return;
     }
     at = now;
@@ -90,7 +100,7 @@ export async function playHeight(room, id, message, now, draw, readyAt = () => n
   const current = round.progress[id];
   const {index, value} = message;
   if (room.phase !== "running" || message.roundId !== round.id || !current ||
-      current.outAt != null || now < current.moveAt || now >= deadline(current) ||
+      current.outAt != null || current.transition || now < current.moveAt || now >= deadline(current) ||
       message.revision !== current.revision ||
       !Number.isInteger(index) || current.board[index] !== 0 ||
       !Number.isInteger(value) || value < 1 || value > current.puzzle.size) return false;
@@ -98,7 +108,6 @@ export async function playHeight(room, id, message, now, draw, readyAt = () => n
   // Stage the move until any required D1 draw succeeds. A retry must
   // still see the original revision, bank, board and score.
   const p = {...current, board:current.board.slice()};
-  delete p.transition;
   p.bankMs = bankAt(p, now);
   p.moveAt = now;
   p.revision++;
@@ -129,7 +138,7 @@ export async function playHeight(room, id, message, now, draw, readyAt = () => n
   return true;
 }
 
-export function survivalView(room, id, publicPuzzle, now) {
+export function survivalView(room, id, publicPuzzle) {
   const {round, phase} = room;
   const live = phase !== "countdown";
   const progress = round.progress[id];
@@ -137,7 +146,8 @@ export function survivalView(room, id, publicPuzzle, now) {
     const p = round.progress[playerId];
     return {playerId, name:room.players.find(x=>x.id===playerId).name,
       completed:p?.solved ?? 0, mistakes:p?.mistakes ?? 0, outAt:p?.outAt,
-      moveMs:p?.moveMs, moveAt:p?.moveAt, bankMs:p?.bankMs};
+      moveMs:p?.moveMs, moveAt:p?.moveAt, bankMs:p?.bankMs,
+      ...(p?.transition && phase==="running" ? {transitionUntil:p.moveAt} : {})};
   });
   const compare = (a,b) => a.outAt === b.outAt ? b.completed-a.completed : (b.outAt??Infinity)-(a.outAt??Infinity);
   ranking.sort(compare);
@@ -146,11 +156,11 @@ export function survivalView(room, id, publicPuzzle, now) {
   });
   function board(playerId) {
     const current = round.progress[playerId];
-    const waiting = current.transition && (round.endedAt ?? now) < current.moveAt;
-    const p = waiting ? current.transition : current;
+    // A read (including a reconnect) can never reveal a pending puzzle.
+    const p = current.transition ?? current;
     return {playerId, puzzle:publicPuzzle(p.puzzle), myBoard:p.board,
       puzzleIndex:p.index, puzzleStartedAt:p.startedAt, revision:current.revision,
-      ...(waiting && phase==="running" ? {transitionUntil:current.moveAt} : {})};
+      ...(current.transition && phase==="running" ? {transitionUntil:current.moveAt} : {})};
   }
   return {id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
     participants:round.participants, results:[], ranking, eliminated:progress?.outAt != null,

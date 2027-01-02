@@ -66,7 +66,7 @@ export function roomView(room, playerId, online, now, includeReceipt = false) {
     type:"state", you:playerId, host:room.host, phase:room.phase, bankVersion:room.bankVersion,
     serverNow:now, settings:room.settings,
     players:room.players.filter(p=>!p.left).map(p=>({id:p.id,name:p.name,online:online.has(p.id)})),
-    round:round && room.settings.mode==="survival" ? survivalView(room,playerId,publicPuzzle,now) : round ? {
+    round:round && room.settings.mode==="survival" ? survivalView(room,playerId,publicPuzzle) : round ? {
       id:round.id, revealAt:round.revealAt, startAt:round.startAt, endedAt:round.endedAt,
       participants:round.participants, results,
       puzzleCount:count,puzzleIndex:progress.index,completed:progress.completed.length,

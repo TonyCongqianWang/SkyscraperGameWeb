@@ -932,9 +932,10 @@ function cancelMistakeFlash(){
  clearTimeout(mistakeFlash.timer);
  cancelAnimationFrame(mistakeFlash.frame);
  mistakeFlash.bar.classList.remove("mistake");
+ mistakeFlash.bar.style.removeProperty("animation-duration");
  mistakeFlash=null;
 }
-function flashMistake(bar,index,value,after){
+function flashMistake(bar,index,value,after,duration=500){
  const flash=mistakeFlash={bar};
  render(false);
  const cell=$("board").querySelectorAll(".cell")[index];
@@ -942,6 +943,7 @@ function flashMistake(bar,index,value,after){
  cell.classList.add("mp-wrong");
  cell.textContent=value;
  cell.setAttribute("aria-label","Incorrect height "+value);
+ if(duration<500)bar.style.animationDuration=duration+"ms";
  bar.classList.add("mistake");
  if(after)setStatus("Wrong height");
  flash.timer=setTimeout(()=>{
@@ -957,7 +959,7 @@ function flashMistake(bar,index,value,after){
     after();
    });
   });
- },500);
+ },duration);
 }
 function enterSurvivalHeight(r,c,value){
  const run=survival,correct=value===solution[r][c];

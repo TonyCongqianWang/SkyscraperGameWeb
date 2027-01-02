@@ -97,9 +97,20 @@ their supported puzzle banks. Older clients can still play Standard.
 The server checks each height, locks correct entries and switches puzzles
 on a solve or mistake. Time beyond the move allowance drains the bank.
 A mistake deducts the configured penalty once. After drawing the next puzzle,
-the server reserves 550 ms for feedback and a blank frame. It withholds the
-new board and rejects moves until that player's fixed reveal time. Reconnecting
-does not extend the pause. The allowance halves for each
+the server reserves 550 ms and withholds the next board. The client uses its
+best observed server clock offset and `transitionUntil` to fit a 500 ms red
+pulse and a blank frame into that interval. Late feedback is shortened or
+skipped. A reveal snapshot interrupts any remaining animation immediately.
+
+The server processes events in deadline order. Simultaneous eliminations
+precede reveals, and a decisive elimination freezes the boards at that instant.
+If play continues, a delayed reveal starts the affected player's full move
+allowance when the server processes it. Other clocks keep running. Pending
+moves are rejected. No client acknowledgement, local clock or reconnect can
+extend the interval. Storage, network transit and browser scheduling after
+server release can still reduce the time a player sees.
+
+The allowance halves for each
 solve behind the leading active player. Disconnects leave clocks running,
 and leaving forfeits the round. Only eliminated players receive other live
 boards for spectating. The last survivor wins, with other places assigned

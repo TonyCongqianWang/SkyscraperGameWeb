@@ -1544,7 +1544,15 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   assert.equal(resumed.round.ranking.find(p=>p.playerId===resumed.you).bankMs,40000);
   const revealed=await a.read(m=>m.round?.puzzleIndex===1);
   assert.ok(revealed.serverNow>=until);
-  assert.equal(revealed.round.ranking.find(p=>p.playerId===resumed.you).moveAt,until);
+  const start=revealed.round.ranking.find(p=>p.playerId===resumed.you).moveAt;
+  assert.ok(start>=until && start<=revealed.serverNow);
+  const releasedSocket=a;
+  a=await client(worker.url,code,"Alice",false,releasedSocket.token);
+  releasedSocket.close();
+  const afterReveal=await a.read(phase("running"));
+  assert.equal(afterReveal.round.transitionUntil,undefined);
+  assert.equal(afterReveal.round.puzzleIndex,1);
+  assert.equal(afterReveal.round.ranking.find(p=>p.playerId===resumed.you).moveAt,start);
   const before=await snapshot();
   await page.evaluate(()=>mpSocket.close());
   await page.waitForFunction(()=>!mpConnected);
@@ -1602,12 +1610,75 @@ test("v3 Survival checks moves, rotates boards and supports live spectating", {t
   await page.waitForFunction(()=>mpState.phase==="running");
   assert.equal(await page.isVisible("#mp-budget"),false);
 
-  // Ending a live transition must not reveal the queued board later.
+  // Start another Survival round with room for several delayed moves.
   await page.click("#mp-end");
   await page.click("#mp-next");
   await page.click("#mp-survival");
+  await page.press("#mp-bank","End");
+  await page.press("#mp-penalty","Home");
   await page.click("#mp-start");
   await page.waitForFunction(()=>mpState.phase==="running");
+
+  // Delay real server packets in order at the browser boundary. Inspect
+  // controls synchronously after the reveal, before any timer can run.
+  for(const [latency,throttle] of [[220,"none"],[700,"none"],[0,"timer"],[0,"frame"]]){
+    const result=await page.evaluate(async({latency,throttle})=>{
+      const socket=mpSocket,receive=socket.onmessage;
+      const timer=window.setTimeout,frame=window.requestAnimationFrame;
+      const revision=mpState.round.revision;
+      const info={};
+      let stale;
+      const ready=new Promise((resolve,reject)=>{
+        const timeout=timer(()=>reject(Error("No reveal")),5000);
+        window.requestAnimationFrame=callback=>{
+          if(throttle==="frame"&&mistakeFlash&&$("board").classList.contains("mistake-blank")){
+            stale=callback;
+            return 0;
+          }
+          return frame(callback);
+        };
+        socket.onmessage=event=>timer(()=>{
+          const m=JSON.parse(event.data);
+          if(m.round?.revision!==revision+1){receive(event);return;}
+          if(m.round.transitionUntil){
+            if(throttle==="timer")window.setTimeout=(callback,ms,...args)=>{
+              if(mistakeFlash){stale=callback;return 0;}
+              return timer(callback,ms,...args);
+            };
+            receive(event);
+            window.setTimeout=timer;
+            info.duration=mistakeFlash?parseFloat(getComputedStyle($("mp-budget")).animationDuration)*1000:0;
+            info.visualOnly=grid[0][0]===0;
+            return;
+          }
+          info.throttled=!!stale;
+          receive(event);
+          info.enabled=mpCanPlay()&&!$("board").querySelector(".cell").disabled;
+          info.cleared=!mistakeFlash&&!$("board").classList.contains("mistake-blank")&&
+            !$("board").querySelector(".mp-wrong")&&!$("mp-budget").classList.contains("mistake");
+          stale?.();
+          info.visible=getComputedStyle($("board")).visibility==="visible";
+          clearTimeout(timeout);
+          resolve();
+        },latency);
+      });
+      try{
+        mpHeight(0,2);
+        await ready;
+        return info;
+      }finally{
+        socket.onmessage=receive;
+        window.setTimeout=timer;
+        window.requestAnimationFrame=frame;
+      }
+    },{latency,throttle});
+    assert.ok(result.visualOnly&&result.enabled&&result.cleared&&result.visible,JSON.stringify(result));
+    assert.equal(result.throttled,throttle!=="none");
+    if(latency===220)assert.ok(result.duration>0&&result.duration<400);
+    if(latency===700)assert.equal(result.duration,0);
+  }
+
+  // Ending a live transition must not reveal the queued board later.
   await cell.click();
   await page.keyboard.press("2");
   await page.waitForFunction(()=>!!mistakeFlash);

@@ -184,6 +184,15 @@ export class GameRoom extends DurableObject {
   async hello(ws, message) {
     if (!validToken(message.token)) throw new RoomError("Invalid nickname or token");
 
+    // A reconnect may beat a delayed alarm. Publish due events once for
+    // everyone, without waiting for any particular socket to acknowledge.
+    if (this.room?.settings.mode === "survival" && this.room.phase === "running" &&
+        this.room.deadline <= Date.now()) {
+      const due = structuredClone(this.room);
+      settle(due, Date.now());
+      await this.save(due);
+      this.broadcast();
+    }
     const room = this.room ? structuredClone(this.room) : null;
     let player = room?.players.find(p => p.token === message.token);
     const bankVersion = room?.bankVersion ?? defaultBankVersion(this.env);
@@ -258,12 +267,15 @@ export class GameRoom extends DurableObject {
     const round = room.round;
     if (round && room.settings.mode === "survival") {
       if (!ws.deserializeAttachment().survival) throw new RoomError(survivalRefresh);
+      const awaitingReveal = !!round.progress[playerId]?.transition;
       if (room.phase === "running" && receivedAt >= room.deadline) {
         settle(room, receivedAt);
         await this.save(structuredClone(room));
         this.broadcast();
       }
       if (message.type === "height" && room.phase === "running") {
+        // A guessed move queued before publication cannot play the new board.
+        if (awaitingReveal) throw new RoomError("Move unavailable");
         const accepted = await playHeight(room, playerId, message, receivedAt, async previous => {
           const [next] = await this.draw(room, 1, previous.slot);
           return next;
